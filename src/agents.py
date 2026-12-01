@@ -322,7 +322,8 @@ def run_learning_crew(api_key: str, model: str, learner_context: dict,
         process=Process.sequential,
         verbose=False,
         memory=False,
-        cache=True,
+        cache=False,
+        share_crew=False,
         max_rpm=5,
     )
     output = crew.kickoff()
