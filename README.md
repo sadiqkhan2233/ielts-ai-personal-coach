@@ -19,6 +19,11 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 - CrewAI multi-agent studio: diagnostic analyst, learning planner, skill coach, adaptive strategist and progress evaluator
 - CrewAI agents receive only bounded summaries of the signed-in learner's own saved records; Supabase credentials and database tools are never exposed to agents
 - Multi-agent plans are saved in the existing learner-owned `learning_activities` table
+- Vocabulary Builder: AI-generated academic word packs, English definitions, example sentences, Urdu explanations, manual entry and private saved vocabulary
+- Spaced repetition: Again/Hard/Good/Easy review buttons schedule the next revision and persist intervals in Supabase
+- Learning analytics: saved objective practice scores, four-skill summaries, study minutes, activity completion, recurring language issues, vocabulary revision and mock-test history
+- Full Academic mock centre: original generated Listening and Reading sections, essay and speaking prompts, objective scoring, transcript-based Speaking feedback, four-criterion Writing feedback and a saved final report
+- Phase 7 uses existing Supabase tables and row-level security; no new SQL migration or API secret is required
 
 ## Repository structure
 
@@ -42,7 +47,8 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 ├── supabase/migrations/001_initial_schema.sql
 ├── tests/test_config.py
 ├── tests/test_academic.py
-└── tests/test_agents.py
+├── tests/test_agents.py
+└── tests/test_phase7.py
 ```
 
 ## CrewAI deployment requirement
@@ -92,7 +98,7 @@ Keep all real credentials in Streamlit secrets only. Never commit API keys to Gi
 4. **Reading and Writing:** AI-generated Academic passages, objective question scoring, Task 1/Task 2 writing and formative criterion feedback — implemented in Phase 5.
 5. **Speaking and Listening:** Speaking audio recording and transcript feedback; built-in generated Listening audio, comprehension questions and scoring.
 6. **CrewAI workflows:** five-agent diagnostic, lesson planning, skill coaching, adaptive learning and progress evaluation — implemented in this phase.
-7. **Portfolio features:** vocabulary, spaced repetition, analytics and mock tests.
-8. **Hardening:** automated tests, security review and deployment checks.
+7. **Portfolio features:** vocabulary builder, spaced repetition, learning analytics and four-skill mock-test centre — implemented in this phase.
+8. **Hardening:** automated tests, security review and deployment checks — next.
 
 AI feedback is unofficial practice guidance. The app does not issue official IELTS scores.
