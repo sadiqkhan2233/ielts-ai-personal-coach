@@ -22,6 +22,7 @@ def render_auth(client, settings) -> None:
                     result = client.auth.sign_in_with_password({"email": email.strip(), "password": password})
                     st.session_state.user = result.user
                     st.session_state.auth_session = result.session
+                    client.postgrest.auth(result.session.access_token)
                     ensure_profile(client, result.user)
                     st.rerun()
                 except Exception:
@@ -44,6 +45,7 @@ def render_auth(client, settings) -> None:
                     if result.session:
                         st.session_state.user = result.user
                         st.session_state.auth_session = result.session
+                        client.postgrest.auth(result.session.access_token)
                         ensure_profile(client, result.user)
                         st.rerun()
                     else:
