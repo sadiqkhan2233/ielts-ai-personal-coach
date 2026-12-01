@@ -24,6 +24,10 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 - Learning analytics: saved objective practice scores, four-skill summaries, study minutes, activity completion, recurring language issues, vocabulary revision and mock-test history
 - Full Academic mock centre: original generated Listening and Reading sections, essay and speaking prompts, objective scoring, transcript-based Speaking feedback, four-criterion Writing feedback and a saved final report
 - Phase 7 uses existing Supabase tables and row-level security; no new SQL migration or API secret is required
+- Phase 8: credential-redacted settings, bounded AI inputs, prompt-injection-aware tutor instructions and audio MIME validation
+- Automated quality checks: Python compilation, offline tests, Bandit static analysis, pip-audit dependency checks, Gitleaks secret scanning and CodeQL analysis
+- Dependabot weekly updates for Python dependencies and GitHub Actions
+- Security reporting and credential-handling guidance in SECURITY.md
 
 ## Repository structure
 
@@ -99,6 +103,6 @@ Keep all real credentials in Streamlit secrets only. Never commit API keys to Gi
 5. **Speaking and Listening:** Speaking audio recording and transcript feedback; built-in generated Listening audio, comprehension questions and scoring.
 6. **CrewAI workflows:** five-agent diagnostic, lesson planning, skill coaching, adaptive learning and progress evaluation — implemented in this phase.
 7. **Portfolio features:** vocabulary builder, spaced repetition, learning analytics and four-skill mock-test centre — implemented in this phase.
-8. **Hardening:** automated tests, security review and deployment checks — next.
+8. **Hardening:** automated tests, security workflows, dependency monitoring, secret scanning and input validation — implemented in Phase 8.
 
 AI feedback is unofficial practice guidance. The app does not issue official IELTS scores.
