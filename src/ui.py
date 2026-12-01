@@ -9,7 +9,12 @@ from src.agents import (
     crewai_runtime_status, collect_learner_context, run_learning_crew,
     save_learning_crew_result, get_latest_learning_crew_result,
 )
-from src.phase7 import (\n    generate_vocabulary_pack, get_vocabulary, save_vocabulary, review_vocabulary,\n    get_learning_analytics, build_full_mock_test, create_mock_record,\n    complete_mock_record, get_latest_in_progress_mock, get_mock_history,\n)\nfrom src.speech import (
+from src.phase7 import (
+    generate_vocabulary_pack, get_vocabulary, save_vocabulary, review_vocabulary,
+    get_learning_analytics, build_full_mock_test, create_mock_record,
+    complete_mock_record, get_latest_in_progress_mock, get_mock_history,
+)
+from src.speech import (
     transcribe_audio, generate_listening_quiz, review_speaking_transcript,
     generate_listening_exercise, synthesize_listening_audio,
 )
@@ -228,7 +233,8 @@ def render_learning_center(client, user, settings, profile) -> None:
             if lesson.get("vocabulary"):
                 st.markdown("**Today's vocabulary**")
                 for item in lesson["vocabulary"]:
-                    st.markdown(f"- **{item.get('word', '')}** — {item.get('meaning', '')}  \n  *{item.get('example', '')}*")
+                    st.markdown(f"- **{item.get('word', '')}** — {item.get('meaning', '')}  
+  *{item.get('example', '')}*")
             st.info(f"Reflection: {lesson.get('reflection_question', 'What did you learn today?')}")
         else:
             st.write("Generate a fresh lesson based on your target band, daily study time and saved writing errors.")
