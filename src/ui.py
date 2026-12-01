@@ -12,7 +12,7 @@ from src.agents import (
 from src.phase7 import (
     generate_vocabulary_pack, get_vocabulary, save_vocabulary, review_vocabulary,
     get_learning_analytics, build_full_mock_test, create_mock_record,
-    complete_mock_record, get_latest_in_progress_mock, get_mock_history,
+    complete_mock_record, save_mock_progress, get_latest_in_progress_mock, get_mock_history,
 )
 from src.speech import (
     transcribe_audio, generate_listening_quiz, review_speaking_transcript,
@@ -711,6 +711,17 @@ def _score_mock_questions(questions, answers):
             "details": details}
 
 
+def _save_mock_section(client, user_id, test_id, test, section, result):
+    key = f"mock_{section}_result_{test_id}"
+    st.session_state[key] = result
+    progress = {}
+    for name in ("l", "r", "w", "s"):
+        value = st.session_state.get(f"mock_{name}_result_{test_id}")
+        if value:
+            progress[name] = value
+    save_mock_progress(client, user_id, test_id, test, progress)
+
+
 def render_mock_test_centre(client, user, settings, profile):
     st.divider()
     st.header("🧪 IELTS Academic Mock Test Centre")
@@ -750,7 +761,12 @@ def render_mock_test_centre(client, user, settings, profile):
         return
 
     test_id = active["id"]
-    test = (active.get("results") or {}).get("test") or test or {}
+    saved_results = active.get("results") or {}
+    test = saved_results.get("test") or test or {}
+    saved_progress = saved_results.get("progress") or {}
+    for short, section in (("l", "listening"), ("r", "reading"), ("w", "writing"), ("s", "speaking")):
+        if section in saved_progress:
+            st.session_state.setdefault(f"mock_{short}_result_{test_id}", saved_progress[section])
     listening = test.get("listening", {})
     reading = test.get("reading", {})
     if not listening or not reading:
@@ -777,7 +793,7 @@ def render_mock_test_centre(client, user, settings, profile):
         l_submit = st.form_submit_button("Submit Listening section")
     if l_submit:
         try:
-            st.session_state[f"mock_l_result_{test_id}"] = _score_mock_questions(listening["questions"], l_answers)
+            _save_mock_section(client, uid, test_id, test, "listening", _score_mock_questions(listening["questions"], l_answers))
             st.success("Listening answers recorded for this mock.")
         except Exception as exc:
             st.error(str(exc))
@@ -796,7 +812,7 @@ def render_mock_test_centre(client, user, settings, profile):
         r_submit = st.form_submit_button("Submit Reading section")
     if r_submit:
         try:
-            st.session_state[f"mock_r_result_{test_id}"] = _score_mock_questions(reading["questions"], r_answers)
+            _save_mock_section(client, uid, test_id, test, "reading", _score_mock_questions(reading["questions"], r_answers))
             st.success("Reading answers recorded for this mock.")
         except Exception as exc:
             st.error(str(exc))
@@ -821,8 +837,9 @@ def render_mock_test_centre(client, user, settings, profile):
                     feedback = review_academic_writing(settings.groq_api_key, settings.groq_model,
                         "task_2", writing.get("prompt", ""), writing_text,
                         profile.get("preferred_explanation_language") or "English")
-                    st.session_state[f"mock_w_result_{test_id}"] = {
-                        "word_count": len(writing_text.split()), "feedback": feedback}
+                    _save_mock_section(client, uid, test_id, test, "writing", {
+                        "word_count": len(writing_text.split()), "response_text": writing_text,
+                        "feedback": feedback})
                     st.success("Writing feedback saved for this mock session.")
                 except Exception as exc:
                     st.error(f"Writing review failed: {type(exc).__name__}: {exc}")
@@ -844,7 +861,7 @@ def render_mock_test_centre(client, user, settings, profile):
                     recording.getvalue(), "mock_speaking.wav", recording.type or "audio/wav")
                 feedback = review_speaking_transcript(settings.groq_api_key, settings.groq_model,
                     speaking.get("prompt", ""), transcript, 2)
-                st.session_state[f"mock_s_result_{test_id}"] = {"transcript": transcript, "feedback": feedback}
+                _save_mock_section(client, uid, test_id, test, "speaking", {"transcript": transcript, "feedback": feedback})
                 st.success("Speaking feedback saved for this mock session.")
             except Exception as exc:
                 st.error(f"Speaking review failed: {type(exc).__name__}: {exc}")
