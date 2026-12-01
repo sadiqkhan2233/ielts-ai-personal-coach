@@ -927,6 +927,9 @@ def render_dashboard(client, user, settings) -> None:
 
     render_learning_center(client, user, settings, profile)
     render_agent_studio(client, user, settings, profile)
+    render_vocabulary_lab(client, user, settings, profile)
+    render_learning_analytics(client, user)
+    render_mock_test_centre(client, user, settings, profile)
 
     st.divider()
     st.header("📖 Reading & Writing Labs")
