@@ -1,6 +1,6 @@
-"""Basic validation tests for academic practice output."""
+"""Validation tests for academic practice output."""
 import pytest
-from src.academic import _parse
+from src.academic import _parse, _normalise_reading_questions
 
 
 def test_parse_json_object():
@@ -10,3 +10,36 @@ def test_parse_json_object():
 def test_parse_rejects_non_object():
     with pytest.raises(ValueError):
         _parse('["not", "an", "object"]')
+
+
+def test_normalise_accepts_three_option_true_false_not_given():
+    questions = [{
+        "type": "true_false_not_given",
+        "question": "The passage mentions this.",
+        "options": ["TRUE", "FALSE", "NOT GIVEN"],
+        "correct_index": 2,
+        "explanation": "The detail is not stated."
+    }] * 8
+    result = _normalise_reading_questions(questions)
+    assert len(result) == 8
+    assert result[0]["correct_index"] == 2
+
+
+def test_normalise_accepts_text_answer_key():
+    questions = [{
+        "question": "Which option is correct?",
+        "options": ["First", "Second", "Third", "Fourth"],
+        "correct_answer": "Third",
+        "explanation": "The passage supports the third option."
+    }] * 8
+    assert _normalise_reading_questions(questions)[0]["correct_index"] == 2
+
+
+def test_normalise_rejects_missing_correct_answer():
+    questions = [{
+        "question": "Which option is correct?",
+        "options": ["A", "B", "C", "D"],
+        "explanation": "No key provided."
+    }] * 8
+    with pytest.raises(ValueError, match="correct answer"):
+        _normalise_reading_questions(questions)
