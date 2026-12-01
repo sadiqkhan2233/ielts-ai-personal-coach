@@ -37,13 +37,31 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 │   ├── llm.py
 │   ├── speech.py
 │   ├── academic.py
+│   ├── agents.py
 │   └── ui.py
 ├── supabase/migrations/001_initial_schema.sql
 ├── tests/test_config.py
-└── tests/test_academic.py
+├── tests/test_academic.py
+└── tests/test_agents.py
 ```
 
-## CrewAI deployment requirement\n\nCrewAI currently requires Python `>=3.10,<3.14`. The dependency is conditional in `requirements.txt`, so deployments using Python 3.14 skip CrewAI rather than breaking the existing IELTS application. To enable the multi-agent studio, open your Streamlit Community Cloud app → **Manage app → Settings**, select **Python 3.12** (or another supported version from 3.10 to 3.13) if the setting is available, save, and redeploy. Confirm the app logs show the CrewAI and LiteLLM dependencies installed. No additional API key is required; the workflow reuses the existing Groq API key and configured model.\n\n## CrewAI workflow\n\nThe dashboard's **CrewAI Multi-Agent Learning Studio** runs five agents sequentially:\n\n1. **Diagnostic Analyst** reviews available recent skill results, attempts, writing feedback, speaking feedback and recurring errors.\n2. **Learning Planner** prepares 3–6 activities totalling the learner's exact daily goal.\n3. **Skill Coach** turns the plan into practical skill guidance and mini-exercises.\n4. **Adaptive Strategist** recommends evidence-based changes to future practice difficulty and skill balance.\n5. **Progress Evaluator** checks consistency and returns the final structured report.\n\nThe application fetches learner records using the signed-in Supabase client and existing row-level security. The agents do not have direct database tools, service-role credentials, or access to other learners' data. Missing records are treated as missing evidence, not as zero scores. Each generated plan is saved as a learner-owned activity in the existing `learning_activities` table. The workflow does not create official IELTS band scores.\n\n## Supabase setup
+## CrewAI deployment requirement
+
+CrewAI currently requires Python `>=3.10,<3.14`. The dependency is conditional in `requirements.txt`, so deployments using Python 3.14 skip CrewAI rather than breaking the existing IELTS application. To enable the multi-agent studio, open your Streamlit Community Cloud app → **Manage app → Settings**, select **Python 3.12** (or another supported version from 3.10 to 3.13) if the setting is available, save, and redeploy. Confirm the app logs show the CrewAI and LiteLLM dependencies installed. No additional API key is required; the workflow reuses the existing Groq API key and configured model.
+
+## CrewAI workflow
+
+The dashboard's **CrewAI Multi-Agent Learning Studio** runs five agents sequentially:
+
+1. **Diagnostic Analyst** reviews available recent skill results, attempts, writing feedback, speaking feedback and recurring errors.
+2. **Learning Planner** prepares 3–6 activities totalling the learner's exact daily goal.
+3. **Skill Coach** turns the plan into practical skill guidance and mini-exercises.
+4. **Adaptive Strategist** recommends evidence-based changes to future practice difficulty and skill balance.
+5. **Progress Evaluator** checks consistency and returns the final structured report.
+
+The application fetches learner records using the signed-in Supabase client and existing row-level security. The agents do not have direct database tools, service-role credentials, or access to other learners' data. Missing records are treated as missing evidence, not as zero scores. Each generated plan is saved as a learner-owned activity in the existing `learning_activities` table. The workflow does not create official IELTS band scores.
+
+## Supabase setup
 
 1. Create a project at https://supabase.com/.
 2. Open SQL Editor in your Supabase project.
@@ -73,7 +91,7 @@ Keep all real credentials in Streamlit secrets only. Never commit API keys to Gi
 3. **Learning engine:** adaptive daily lesson generation, grammar feedback and private error notebook — implemented and tested by the owner.
 4. **Reading and Writing:** AI-generated Academic passages, objective question scoring, Task 1/Task 2 writing and formative criterion feedback — implemented in Phase 5.
 5. **Speaking and Listening:** Speaking audio recording and transcript feedback; built-in generated Listening audio, comprehension questions and scoring.
-6. **CrewAI workflows:** diagnostic, lesson planning, skill coaching and adaptive learning agent orchestration.
+6. **CrewAI workflows:** five-agent diagnostic, lesson planning, skill coaching, adaptive learning and progress evaluation — implemented in this phase.
 7. **Portfolio features:** vocabulary, spaced repetition, analytics and mock tests.
 8. **Hardening:** automated tests, security review and deployment checks.
 
