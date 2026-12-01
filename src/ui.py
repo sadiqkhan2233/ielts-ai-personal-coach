@@ -2,6 +2,7 @@
 import streamlit as st
 import plotly.graph_objects as go
 from src.database import fetch_profile
+from src.llm import test_groq_connection
 
 
 def render_sidebar(user) -> None:
@@ -63,6 +64,21 @@ def render_dashboard(client, user, settings) -> None:
             annotations=[{"text": f"{daily_goal}<br><sup>minutes</sup>", "showarrow": False, "font": {"size": 22}}])
         st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
         st.caption("Your adaptive plan will appear after the diagnostic module is implemented.")
-    st.markdown("### Recommended next step")
-    st.info("Complete the initial IELTS diagnostic when Phase 2 is available.")
-    st.caption("Scores remain empty until real assessment data exists. No sample scores are fabricated.")
+
+    st.divider()
+    st.subheader("🤖 AI model connection")
+    st.caption(f"Selected Groq model: {settings.groq_model}")
+    if not settings.groq_ready:
+        st.warning("Groq API key is not configured yet. Add GROQ_API_KEY in Streamlit Cloud → App settings → Secrets.")
+    elif st.button("Test Groq AI connection", type="primary"):
+        with st.spinner("Connecting to Groq and testing the IELTS tutor..."):
+            try:
+                reply = test_groq_connection(settings.groq_api_key, settings.groq_model)
+                st.success("Groq connection successful. Your selected model responded.")
+                st.markdown("**Test response:**")
+                st.write(reply)
+            except Exception as exc:
+                st.error("Groq connection test failed. Check the API key, model access, and Streamlit logs.")
+                st.caption(f"Technical detail: {type(exc).__name__}: {exc}")
+
+    st.caption("AI feedback will be practice guidance, not an official IELTS score.")

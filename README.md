@@ -2,17 +2,13 @@
 
 A personal IELTS Academic preparation platform designed around a 60-minute daily study goal and a target band of 7.0. It is developed directly in GitHub and designed for Streamlit Community Cloud deployment — no local server or ngrok is required.
 
-## Phase 1 implementation
+## Implemented
 
-- Modular Streamlit entry point and reusable UI components
-- Supabase email/password sign-up and sign-in
-- Learner dashboard showing target band and daily goal
-- PostgreSQL schema for profiles, assessments, plans, exercises, attempts, speaking, writing, scores, vocabulary, errors, mock tests and agent logs
+- Streamlit application foundation and learner dashboard
+- Supabase email/password registration and login
+- PostgreSQL schema for assessments, plans, exercises, attempts, speaking, writing, scores, vocabulary, errors and mock tests
 - Row Level Security policies for learner-owned records
-- Private speaking-audio storage bucket with per-user path policies
-- Centralized Streamlit secrets configuration and initial tests
-
-Later-phase modules are shown as planned, not as completed features. Skill scores remain empty until real assessment data is recorded.
+- Groq API connection test using `openai/gpt-oss-120b`
 
 ## Repository structure
 
@@ -27,6 +23,7 @@ Later-phase modules are shown as planned, not as completed features. Skill score
 │   ├── auth.py
 │   ├── config.py
 │   ├── database.py
+│   ├── llm.py
 │   └── ui.py
 ├── supabase/migrations/001_initial_schema.sql
 └── tests/test_config.py
@@ -38,30 +35,31 @@ Later-phase modules are shown as planned, not as completed features. Skill score
 2. Open SQL Editor in your Supabase project.
 3. Run all SQL in `supabase/migrations/001_initial_schema.sql`.
 4. In Authentication → Providers, enable Email authentication.
-5. Choose whether email confirmation is required. If enabled, confirm your email before signing in.
-6. Copy the project URL and anon/public key from Project Settings → API. Never put the service_role key in this app or GitHub.
+5. Choose whether email confirmation is required.
+6. Use the project URL and anon/public key in Streamlit secrets. Never put the service_role key in this app or GitHub.
 
-## Streamlit Community Cloud deployment
+## Streamlit Community Cloud secrets
 
-Deploy this repository at https://share.streamlit.io/ and select `app.py` as the entry point. In Manage app → Settings → Secrets, add:
+In Manage app → Settings → Secrets, configure:
 
 ```toml
 SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"
 SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_PUBLIC_KEY"
-GROQ_API_KEY = "configure_in_a_later_phase"
-GROQ_MODEL = "llama-3.3-70b-versatile"
+GROQ_API_KEY = "YOUR_GROQ_API_KEY"
+GROQ_MODEL = "openai/gpt-oss-120b"
 GROQ_STT_MODEL = "whisper-large-v3-turbo"
 ```
 
-Only the two Supabase values are required for Phase 1. Groq settings are reserved for AI features in later phases. Never commit real credentials to GitHub.
+Keep all real credentials in Streamlit secrets only. Never commit API keys to GitHub or share them in chat. Do not use the Supabase service_role key in the app.
 
-## Roadmap
+## Current roadmap
 
-1. **Phase 1:** Repository foundation, database schema, Supabase integration, authentication and dashboard.
-2. **Phase 2:** Diagnostic assessment, Reading and Writing modules, verified exercise bank and objective scoring.
-3. **Phase 3:** Speaking and Listening modules, microphone recording, transcription and evaluation.
-4. **Phase 4:** Six CrewAI agents and adaptive learning workflows.
-5. **Phase 5:** Vocabulary, error notebook, spaced repetition, analytics and mock examinations.
-6. **Phase 6:** Security audit, automated testing and deployment hardening.
+1. **Foundation:** Supabase, authentication and dashboard — implemented and tested by the owner.
+2. **Groq foundation:** model configuration and connection test — implemented; requires the owner's API key test.
+3. **Diagnostic and learning:** initial skill assessment, Reading and Writing practice, objective scoring and progress persistence.
+4. **Speaking and Listening:** recording, transcription and feedback.
+5. **CrewAI workflows:** diagnostic, lesson planning, skill coaching, feedback and adaptive learning agents.
+6. **Portfolio features:** vocabulary, error notebook, spaced repetition, analytics and mock tests.
+7. **Hardening:** tests, security review and deployment checks.
 
-AI feedback will be labelled as unofficial practice guidance. Practice scores will never be presented as official IELTS results.
+AI feedback is unofficial practice guidance. The app does not issue official IELTS scores.
