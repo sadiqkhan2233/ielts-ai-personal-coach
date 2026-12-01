@@ -765,8 +765,8 @@ def render_mock_test_centre(client, user, settings, profile):
     test = saved_results.get("test") or test or {}
     saved_progress = saved_results.get("progress") or {}
     for short, section in (("l", "listening"), ("r", "reading"), ("w", "writing"), ("s", "speaking")):
-        if section in saved_progress:
-            st.session_state.setdefault(f"mock_{short}_result_{test_id}", saved_progress[section])
+        if short in saved_progress:
+            st.session_state.setdefault(f"mock_{short}_result_{test_id}", saved_progress[short])
     listening = test.get("listening", {})
     reading = test.get("reading", {})
     if not listening or not reading:
