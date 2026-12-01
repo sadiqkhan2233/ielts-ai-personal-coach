@@ -8,7 +8,9 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 - Supabase email/password registration and login
 - PostgreSQL schema for assessments, plans, exercises, attempts, speaking, writing, scores, vocabulary, errors and mock tests
 - Row Level Security policies for learner-owned records
-- Groq API connection test using `openai/gpt-oss-120b`
+- Groq API connection using `openai/gpt-oss-120b`
+- AI-generated daily IELTS lesson, saved once per learner per day
+- Grammar and sentence feedback with detected errors saved to the private error notebook
 
 ## Repository structure
 
@@ -23,6 +25,7 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 │   ├── auth.py
 │   ├── config.py
 │   ├── database.py
+│   ├── learning.py
 │   ├── llm.py
 │   └── ui.py
 ├── supabase/migrations/001_initial_schema.sql
@@ -55,11 +58,12 @@ Keep all real credentials in Streamlit secrets only. Never commit API keys to Gi
 ## Current roadmap
 
 1. **Foundation:** Supabase, authentication and dashboard — implemented and tested by the owner.
-2. **Groq foundation:** model configuration and connection test — implemented; requires the owner's API key test.
-3. **Diagnostic and learning:** initial skill assessment, Reading and Writing practice, objective scoring and progress persistence.
-4. **Speaking and Listening:** recording, transcription and feedback.
-5. **CrewAI workflows:** diagnostic, lesson planning, skill coaching, feedback and adaptive learning agents.
-6. **Portfolio features:** vocabulary, error notebook, spaced repetition, analytics and mock tests.
-7. **Hardening:** tests, security review and deployment checks.
+2. **Groq foundation:** model configuration and connection test — implemented and tested by the owner.
+3. **Learning engine:** adaptive daily lesson generation, grammar feedback and private error notebook — implemented in the current development branch; awaiting review and merge.
+4. **Reading and Writing:** structured practice, answer checking and detailed writing-criterion feedback.
+5. **Speaking and Listening:** audio recording, transcription, comprehension and feedback.
+6. **CrewAI workflows:** diagnostic, lesson planning, skill coaching and adaptive learning agent orchestration.
+7. **Portfolio features:** vocabulary, spaced repetition, analytics and mock tests.
+8. **Hardening:** automated tests, security review and deployment checks.
 
 AI feedback is unofficial practice guidance. The app does not issue official IELTS scores.
