@@ -5,7 +5,10 @@ import plotly.graph_objects as go
 from src.database import fetch_profile
 from src.llm import test_groq_connection, review_grammar
 from src.learning import create_today_plan, get_today_plan, save_grammar_errors
-from src.speech import (transcribe_audio, generate_listening_quiz, review_speaking_transcript,\n                        generate_listening_exercise, synthesize_listening_audio)
+from src.speech import (
+    transcribe_audio, generate_listening_quiz, review_speaking_transcript,
+    generate_listening_exercise, synthesize_listening_audio,
+)
 
 
 def render_sidebar(user) -> None:
