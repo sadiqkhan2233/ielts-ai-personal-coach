@@ -33,8 +33,9 @@ def render_sidebar(user) -> None:
         st.markdown("🎧 Listening Lab")
         st.markdown("📖 Reading Lab")
         st.markdown("📝 Writing Lab")
-        st.markdown("📒 Vocabulary · Roadmap")
-        st.markdown("📊 Analytics · Roadmap")
+        st.markdown("📒 Vocabulary & Revision")
+        st.markdown("📊 Learning Analytics")
+        st.markdown("🧪 Full IELTS Mock Test")
         st.divider()
         st.caption(f"Signed in as {getattr(user, 'email', '') or 'student'}")
         if st.button("Sign out", use_container_width=True):
