@@ -234,8 +234,7 @@ def render_learning_center(client, user, settings, profile) -> None:
             if lesson.get("vocabulary"):
                 st.markdown("**Today's vocabulary**")
                 for item in lesson["vocabulary"]:
-                    st.markdown(f"- **{item.get('word', '')}** — {item.get('meaning', '')}  
-  *{item.get('example', '')}*")
+                    st.markdown(f"- **{item.get('word', '')}** — {item.get('meaning', '')}  \n  *{item.get('example', '')}*")
             st.info(f"Reflection: {lesson.get('reflection_question', 'What did you learn today?')}")
         else:
             st.write("Generate a fresh lesson based on your target band, daily study time and saved writing errors.")
@@ -712,7 +711,8 @@ def _score_mock_questions(questions, answers):
 
 
 def _save_mock_section(client, user_id, test_id, test, section, result):
-    key = f"mock_{section}_result_{test_id}"
+    short = {"listening": "l", "reading": "r", "writing": "w", "speaking": "s"}.get(section, section)
+    key = f"mock_{short}_result_{test_id}"
     st.session_state[key] = result
     progress = {}
     for name in ("l", "r", "w", "s"):
