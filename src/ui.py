@@ -5,6 +5,10 @@ import plotly.graph_objects as go
 from src.database import fetch_profile
 from src.llm import test_groq_connection, review_grammar
 from src.learning import create_today_plan, get_today_plan, save_grammar_errors
+from src.agents import (
+    crewai_runtime_status, collect_learner_context, run_learning_crew,
+    save_learning_crew_result, get_latest_learning_crew_result,
+)
 from src.speech import (
     transcribe_audio, generate_listening_quiz, review_speaking_transcript,
     generate_listening_exercise, synthesize_listening_audio,
@@ -442,6 +446,124 @@ def _render_writing(client, user, settings, profile):
         st.success(feedback.get("overall_guidance", ""))
         st.caption("This is AI-generated formative feedback, not an official IELTS score or examiner assessment.")
 
+def render_agent_studio(client, user, settings, profile) -> None:
+    """Render the optional five-agent CrewAI learning studio."""
+    st.divider()
+    st.header("🤖 CrewAI Multi-Agent Learning Studio")
+    st.write(
+        "Five specialist agents collaborate to diagnose your recent practice, "
+        "prepare today's study plan, coach your skills and recommend how future "
+        "practice should adapt."
+    )
+    status = crewai_runtime_status()
+    if not status["available"]:
+        st.info(
+            "The existing IELTS features remain available. The multi-agent studio "
+            "needs a compatible Python deployment with CrewAI installed. "
+            + status["reason"]
+        )
+        st.caption(
+            "In Streamlit Community Cloud, open Manage app → Settings and select "
+            "Python 3.12 (or another supported 3.10–3.13 version), then redeploy. "
+            "The CrewAI dependency is included conditionally in requirements.txt."
+        )
+        return
+    if not settings.groq_ready:
+        st.warning("Add GROQ_API_KEY in Streamlit Cloud secrets before running the agents.")
+        return
+
+    target = float(profile.get("target_band") or settings.target_band)
+    minutes = int(profile.get("daily_goal_minutes") or settings.daily_goal_minutes)
+    language = profile.get("preferred_explanation_language") or "English"
+    st.caption(
+        f"Target band: {target:.1f} · Daily study time: {minutes} minutes · "
+        f"Explanation language: {language}"
+    )
+
+    latest = get_latest_learning_crew_result(client, str(user.id))
+    if latest:
+        with st.expander("Your latest saved multi-agent plan", expanded=False):
+            st.caption(f"Created: {latest.get('created_at', 'Previously saved')}")
+            saved_result = latest.get("activity_data") or {}
+            st.write(saved_result.get("diagnostic_summary", ""))
+            st.markdown("**Recommended daily activities**")
+            for item in saved_result.get("daily_plan", []):
+                st.markdown(
+                    f"- **{item.get('title', 'Practice')}** · "
+                    f"{item.get('duration_minutes', 0)} min · {item.get('skill', '')}"
+                )
+
+    if st.button(
+        "Run my five-agent learning assessment",
+        type="primary",
+        use_container_width=True,
+        help="Uses your recent saved IELTS results and creates a new personalised plan.",
+    ):
+        with st.spinner(
+            "The diagnostic, planning, coaching, adaptive-learning and evaluation agents are collaborating..."
+        ):
+            try:
+                context = collect_learner_context(client, str(user.id))
+                result = run_learning_crew(
+                    settings.groq_api_key,
+                    settings.groq_model,
+                    context,
+                    target,
+                    minutes,
+                    language,
+                )
+                saved = save_learning_crew_result(
+                    client, str(user.id), result, minutes
+                )
+                st.session_state["latest_crewai_result"] = result
+                st.session_state["latest_crewai_activity_id"] = saved.get("id")
+                st.success("Your multi-agent learning plan was generated and saved.")
+            except Exception as exc:
+                st.error(
+                    f"Multi-agent workflow failed: {type(exc).__name__}: {exc}"
+                )
+
+    result = st.session_state.get("latest_crewai_result")
+    if result:
+        st.divider()
+        st.subheader("Your multi-agent learning report")
+        st.write(result.get("diagnostic_summary", ""))
+        st.markdown("**Your strengths**")
+        for item in result.get("strengths", []):
+            st.markdown(f"- {item}")
+        st.markdown("**Priority areas to improve**")
+        for item in result.get("priority_gaps", []):
+            st.markdown(f"- {item}")
+        st.info(f"Recommended focus: {result.get('focus_skill', 'Language practice')}")
+        st.markdown("**Today's personalised study plan**")
+        for index, item in enumerate(result.get("daily_plan", []), start=1):
+            with st.expander(
+                f"{index}. {item.get('title', 'Practice')} · "
+                f"{item.get('duration_minutes', 0)} min",
+                expanded=index == 1,
+            ):
+                st.caption(f"Skill: {item.get('skill', '')}")
+                st.write(item.get("instructions", ""))
+                st.markdown("**Practice**")
+                st.write(item.get("practice", ""))
+                st.markdown("**Success criteria**")
+                st.write(item.get("success_criteria", ""))
+        st.markdown("**Skill coaching**")
+        for item in result.get("skill_coaching", []):
+            if isinstance(item, dict):
+                with st.expander(str(item.get("skill", "Skill coaching"))):
+                    st.write(item.get("guidance", ""))
+                    st.markdown("**Mini exercise**")
+                    st.write(item.get("mini_exercise", ""))
+        st.markdown("**How your learning will adapt**")
+        for item in result.get("adaptive_strategy", []):
+            st.markdown(f"- {item}")
+        st.markdown("**Progress evaluation**")
+        st.write(result.get("progress_summary", ""))
+        st.info(result.get("next_review_recommendation", ""))
+        st.caption(result.get("disclaimer", "AI-generated practice guidance, not an official IELTS score."))
+
+
 def render_dashboard(client, user, settings) -> None:
     profile = fetch_profile(client, str(user.id)) or {}
     name = profile.get("display_name") or "Learner"
@@ -480,6 +602,7 @@ def render_dashboard(client, user, settings) -> None:
         st.caption("Your study plan is saved to your personal learning history.")
 
     render_learning_center(client, user, settings, profile)
+    render_agent_studio(client, user, settings, profile)
 
     st.divider()
     st.header("📖 Reading & Writing Labs")
