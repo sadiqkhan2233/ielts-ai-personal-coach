@@ -5,7 +5,11 @@ import plotly.graph_objects as go
 from src.database import fetch_profile
 from src.llm import test_groq_connection, review_grammar
 from src.learning import create_today_plan, get_today_plan, save_grammar_errors
-from src.agents import (\n    crewai_runtime_status, collect_learner_context, run_learning_crew,\n    save_learning_crew_result, get_latest_learning_crew_result,\n)\nfrom src.speech import (
+from src.agents import (
+    crewai_runtime_status, collect_learner_context, run_learning_crew,
+    save_learning_crew_result, get_latest_learning_crew_result,
+)
+from src.speech import (
     transcribe_audio, generate_listening_quiz, review_speaking_transcript,
     generate_listening_exercise, synthesize_listening_audio,
 )
@@ -224,7 +228,8 @@ def render_learning_center(client, user, settings, profile) -> None:
             if lesson.get("vocabulary"):
                 st.markdown("**Today's vocabulary**")
                 for item in lesson["vocabulary"]:
-                    st.markdown(f"- **{item.get('word', '')}** — {item.get('meaning', '')}  \n  *{item.get('example', '')}*")
+                    st.markdown(f"- **{item.get('word', '')}** — {item.get('meaning', '')}  
+  *{item.get('example', '')}*")
             st.info(f"Reflection: {lesson.get('reflection_question', 'What did you learn today?')}")
         else:
             st.write("Generate a fresh lesson based on your target band, daily study time and saved writing errors.")
@@ -597,7 +602,8 @@ def render_dashboard(client, user, settings) -> None:
         st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
         st.caption("Your study plan is saved to your personal learning history.")
 
-    render_learning_center(client, user, settings, profile)\n    render_agent_studio(client, user, settings, profile)
+    render_learning_center(client, user, settings, profile)
+    render_agent_studio(client, user, settings, profile)
 
     st.divider()
     st.header("📖 Reading & Writing Labs")
