@@ -22,8 +22,8 @@ def render_sidebar(user) -> None:
         st.markdown("✍️ Grammar & Writing Feedback")
         st.markdown("🎙️ Speaking Lab")
         st.markdown("🎧 Listening Lab")
-        st.markdown("📖 Reading Lab · Coming next")
-        st.markdown("📝 Mock Examination · Roadmap")
+        st.markdown("📖 Reading Lab")
+        st.markdown("📝 Writing Lab")
         st.markdown("📒 Vocabulary · Roadmap")
         st.markdown("📊 Analytics · Roadmap")
         st.divider()
@@ -283,6 +283,165 @@ def render_learning_center(client, user, settings, profile) -> None:
             st.caption(f"{st.session_state.get('latest_grammar_saved_count', 0)} writing issue(s) saved to your private error notebook. Feedback is practice guidance, not an official IELTS score.")
 
 
+
+def _render_reading(client, user, settings):
+    from src.academic import generate_reading_practice
+    st.subheader("📖 IELTS Academic Reading")
+    st.write("Practise with original AI-generated academic passages and eight comprehension questions.")
+    if not settings.groq_ready:
+        st.warning("Configure GROQ_API_KEY in Streamlit Cloud secrets to use Reading practice.")
+        return
+    c1, c2 = st.columns(2)
+    with c1:
+        difficulty = st.selectbox("Reading difficulty", ["Beginner", "Intermediate", "Advanced"], index=1)
+    with c2:
+        topic = st.selectbox("Passage topic", ["Science and technology", "Education", "Environment",
+            "Health and society", "History and culture", "Business and economics"])
+    if st.button("Generate reading passage", type="primary", use_container_width=True):
+        with st.spinner("Your AI tutor is preparing a passage and questions..."):
+            try:
+                exercise = generate_reading_practice(settings.groq_api_key, settings.groq_model, difficulty, topic)
+                st.session_state["reading_exercise"] = exercise
+                st.session_state.pop("reading_result", None)
+                st.session_state["reading_saved"] = False
+            except Exception as exc:
+                st.error(f"Reading exercise failed: {type(exc).__name__}: {exc}")
+    exercise = st.session_state.get("reading_exercise")
+    if exercise:
+        st.markdown(f"### {exercise['title']}")
+        st.caption(f"{exercise['topic']} · {st.session_state.get('reading_difficulty', difficulty)}")
+        with st.expander("Open reading passage", expanded=True):
+            st.write(exercise["passage"])
+        with st.form("reading_answers"):
+            answers = []
+            for i, q in enumerate(exercise["questions"]):
+                st.markdown(f"**{i+1}. [{q.get('type','question').replace('_',' ').title()}] {q['question']}**")
+                answers.append(st.radio("Choose one answer", q["options"], index=None,
+                    key=f"reading_answer_{i}", label_visibility="collapsed"))
+            submitted = st.form_submit_button("Submit reading answers", type="primary", use_container_width=True)
+        if submitted:
+            if any(a is None for a in answers):
+                st.warning("Please answer all eight questions.")
+            else:
+                qs = exercise["questions"]
+                score = sum(a == q["options"][q["correct_index"]] for a, q in zip(answers, qs))
+                result = {"score": score, "max_score": 8, "percentage": round(score / 8 * 100),
+                    "details": [{"question": q["question"], "your_answer": a,
+                    "correct_answer": q["options"][q["correct_index"]],
+                    "explanation": q["explanation"], "correct": a == q["options"][q["correct_index"]]}
+                    for a, q in zip(answers, qs)]}
+                st.session_state["reading_result"] = result
+                try:
+                    client.table("exercise_attempts").insert({"user_id": str(user.id),
+                        "submitted_answer": {"answers": answers, "title": exercise["title"]},
+                        "objective_score": score, "max_score": 8, "feedback": result}).execute()
+                    client.table("skill_scores").insert({"user_id": str(user.id), "skill": "reading",
+                        "score": score / 8 * 100, "score_type": "practice_percentage"}).execute()
+                    st.session_state["reading_saved"] = True
+                except Exception as exc:
+                    st.error(f"Score calculated, but saving failed: {type(exc).__name__}: {exc}")
+        result = st.session_state.get("reading_result")
+        if result:
+            st.divider()
+            st.metric("Reading result", f"{result['score']}/8", f"{result['percentage']}%")
+            if st.session_state.get("reading_saved"):
+                st.success("Your reading result was saved.")
+            for i, detail in enumerate(result["details"], 1):
+                with st.expander(f"{'Correct' if detail['correct'] else 'Review'} · Question {i}"):
+                    st.write(f"Your answer: {detail['your_answer']}")
+                    st.write(f"Correct answer: {detail['correct_answer']}")
+                    st.write(detail["explanation"])
+
+
+def _render_writing(client, user, settings, profile):
+    from src.academic import review_academic_writing
+    st.subheader("📝 IELTS Academic Writing")
+    task = st.radio("Choose your writing task", ["Task 1 — Academic report", "Task 2 — Essay"], horizontal=True)
+    task_type = "task_1" if task.startswith("Task 1") else "task_2"
+    if task_type == "task_1":
+        prompt = st.selectbox("Choose a Task 1 prompt", [
+            "The table below shows the percentage of commuters using four forms of transport in a city in 2000 and 2020. Summarise the information by selecting and reporting the main features, and make comparisons where relevant. Data: Car 48% to 35%; Bus 25% to 30%; Train 15% to 22%; Bicycle 12% to 13%.",
+            "The line graph shows the number of international students at a university from 2010 to 2020. Summarise the main trends and compare relevant information. Data: 2010 1,200; 2012 1,450; 2014 1,700; 2016 1,650; 2018 2,100; 2020 2,500."
+        ])
+        minimum = 150
+        st.info("Write a factual report. Include an overview and comparisons; do not give opinions.")
+    else:
+        prompt = st.selectbox("Choose a Task 2 essay question", [
+            "Some people believe universities should focus on practical skills, while others think academic theory is more important. Discuss both views and give your opinion.",
+            "Technology has changed the way people learn. Do the advantages of technology in education outweigh the disadvantages?",
+            "Many cities face increasing traffic congestion. What are the causes, and what measures can governments and individuals take to solve this problem?"
+        ])
+        minimum = 250
+        st.info("Develop a clear position, explain your ideas and support them with relevant examples.")
+    st.markdown("**Your task prompt**")
+    st.write(prompt)
+    language = profile.get("preferred_explanation_language", settings.explanation_language)
+    with st.form("academic_writing_form"):
+        response_text = st.text_area("Write your answer in English", height=320,
+            placeholder="Write your complete IELTS response here...")
+        count = len(response_text.split()) if response_text else 0
+        st.caption(f"Word count: {count} · Recommended minimum: {minimum} words")
+        submitted = st.form_submit_button("Review my IELTS writing", type="primary", use_container_width=True)
+    if submitted:
+        count = len(response_text.split())
+        if count < 30:
+            st.warning("Please write at least 30 words so the tutor has enough text to review.")
+        elif count > 5000:
+            st.warning("Please keep your response under 5,000 words.")
+        elif not settings.groq_ready:
+            st.error("Groq is not configured. Add GROQ_API_KEY in Streamlit secrets.")
+        else:
+            with st.spinner("Your AI tutor is reviewing the four IELTS Writing criteria..."):
+                try:
+                    feedback = review_academic_writing(settings.groq_api_key, settings.groq_model,
+                        task_type, prompt, response_text.strip(), language)
+                    st.session_state["academic_writing_feedback"] = feedback
+                    st.session_state["academic_writing_text"] = response_text.strip()
+                    st.session_state["academic_writing_prompt"] = prompt
+                    try:
+                        client.table("writing_submissions").insert({
+                            "user_id": str(user.id), "task_type": task_type, "prompt": prompt,
+                            "response_text": response_text.strip(), "word_count": count,
+                            "criterion_feedback": feedback, "is_unofficial_estimate": True,
+                        }).execute()
+                        client.table("skill_scores").insert({"user_id": str(user.id),
+                            "skill": "writing", "score": None, "score_type": "criterion_feedback_completed"}).execute()
+                        st.session_state["academic_writing_saved"] = True
+                    except Exception as exc:
+                        st.session_state["academic_writing_saved"] = False
+                        st.error(f"Feedback is ready, but saving failed: {type(exc).__name__}: {exc}")
+                except Exception as exc:
+                    st.error(f"Writing review failed: {type(exc).__name__}: {exc}")
+    feedback = st.session_state.get("academic_writing_feedback")
+    if feedback:
+        st.divider()
+        st.markdown("### Your writing feedback")
+        if st.session_state.get("academic_writing_saved"):
+            st.success("Your writing submission was saved to your history.")
+        st.metric("Reviewed word count", feedback.get("word_count", len(st.session_state.get("academic_writing_text", "").split())))
+        st.info(feedback.get("word_count_guidance", ""))
+        criteria = [
+            ("Task achievement / response", "task_achievement_or_response"),
+            ("Coherence and cohesion", "coherence_and_cohesion"),
+            ("Lexical resource", "lexical_resource"),
+            ("Grammatical range and accuracy", "grammatical_range_and_accuracy"),
+        ]
+        for label, key in criteria:
+            with st.expander(label, expanded=True):
+                st.write(feedback.get(key, ""))
+        st.markdown("**Strengths**")
+        for item in feedback.get("strengths", []):
+            st.markdown(f"- {item}")
+        st.markdown("**Priority improvements**")
+        for item in feedback.get("priority_improvements", []):
+            st.markdown(f"- {item}")
+        st.markdown("**Corrected excerpt**")
+        st.write(feedback.get("corrected_excerpt", ""))
+        st.markdown("**Improved sample**")
+        st.write(feedback.get("improved_sample", ""))
+        st.success(feedback.get("overall_guidance", ""))
+        st.caption("This is AI-generated formative feedback, not an official IELTS score or examiner assessment.")
+
 def render_dashboard(client, user, settings) -> None:
     profile = fetch_profile(client, str(user.id)) or {}
     name = profile.get("display_name") or "Learner"
@@ -321,6 +480,14 @@ def render_dashboard(client, user, settings) -> None:
         st.caption("Your study plan is saved to your personal learning history.")
 
     render_learning_center(client, user, settings, profile)
+
+    st.divider()
+    st.header("📖 Reading & Writing Labs")
+    reading_tab, writing_tab = st.tabs(["Academic Reading", "Academic Writing"])
+    with reading_tab:
+        _render_reading(client, user, settings)
+    with writing_tab:
+        _render_writing(client, user, settings, profile)
 
     st.divider()
     st.header("🎧 Listening & Speaking Labs")
