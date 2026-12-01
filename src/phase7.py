@@ -179,6 +179,17 @@ def create_mock_record(client: Any, user_id: str, test: dict) -> dict:
     return response.data[0]
 
 
+def save_mock_progress(client: Any, user_id: str, test_id: str,
+                      test: dict, progress: dict) -> dict:
+    response = (client.table("mock_tests")
+                .update({"results": {"test": test, "progress": progress}})
+                .eq("id", test_id).eq("user_id", user_id)
+                .eq("status", "in_progress").execute())
+    if not response.data:
+        raise RuntimeError("Your mock section progress could not be saved.")
+    return response.data[0]
+
+
 def complete_mock_record(client: Any, user_id: str, test_id: str,
                          result: dict) -> dict:
     response = (client.table("mock_tests")
