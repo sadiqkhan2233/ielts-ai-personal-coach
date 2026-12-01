@@ -200,3 +200,55 @@ def get_mock_history(client: Any, user_id: str, limit: int = 10) -> list[dict]:
                 .eq("user_id", user_id).order("created_at", desc=True)
                 .limit(limit).execute())
     return response.data or []
+
+
+def generate_vocabulary_pack(api_key: str, model: str, topic: str,
+                             explanation_language: str = "Urdu",
+                             count: int = 8) -> list[dict]:
+    """Generate a validated, original academic vocabulary set."""
+    import json
+    from groq import Groq
+
+    if not api_key:
+        raise ValueError("GROQ_API_KEY is not configured.")
+    count = max(5, min(10, int(count)))
+    response = Groq(api_key=api_key, timeout=90.0, max_retries=1).chat.completions.create(
+        model=model,
+        messages=[
+            {"role": "system", "content": "You are an IELTS Academic vocabulary teacher. Return valid JSON only. Choose useful, natural, level-appropriate words. Avoid duplicates and obscure words."},
+            {"role": "user", "content": f"""
+Create exactly {count} useful IELTS Academic vocabulary items for topic: {topic}.
+Explanation language: {explanation_language}. For each item provide:
+word, meaning (clear English definition), example_sentence (original natural academic example),
+urdu_explanation (brief Urdu meaning/explanation; if language is English, still provide a concise Urdu gloss).
+Return JSON only: {{"words":[{{"word":"...","meaning":"...","example_sentence":"...","urdu_explanation":"..."}}]}}.
+"""},
+        ],
+        response_format={"type": "json_object"},
+        max_completion_tokens=2200,
+        reasoning_effort="low",
+    )
+    try:
+        data = json.loads((response.choices[0].message.content or "").strip())
+        words = data.get("words")
+    except (ValueError, AttributeError, TypeError):
+        raise ValueError("The AI vocabulary response was not valid JSON. Please try again.")
+    if not isinstance(words, list) or len(words) != count:
+        raise ValueError("The AI did not return the requested number of vocabulary words.")
+    clean, seen = [], set()
+    for item in words:
+        if not isinstance(item, dict):
+            continue
+        word = " ".join(str(item.get("word") or "").split()).strip()
+        meaning = str(item.get("meaning") or "").strip()
+        example = str(item.get("example_sentence") or "").strip()
+        urdu = str(item.get("urdu_explanation") or "").strip()
+        key = word.casefold()
+        if word and meaning and example and key not in seen:
+            seen.add(key)
+            clean.append({"word": word[:100], "meaning": meaning[:1000],
+                          "example_sentence": example[:1500],
+                          "urdu_explanation": urdu[:1000]})
+    if len(clean) < 5:
+        raise ValueError("The generated vocabulary set was incomplete. Please try again.")
+    return clean
