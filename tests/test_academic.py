@@ -43,3 +43,27 @@ def test_normalise_rejects_missing_correct_answer():
     }] * 8
     with pytest.raises(ValueError, match="correct answer"):
         _normalise_reading_questions(questions)
+
+
+def test_normalise_deduplicates_options_and_remaps_correct_index():
+    question = {
+        "question": "Which option is supported?",
+        "options": ["First", "Second", " second ", "Third", "Fourth"],
+        "correct_index": 2,
+        "explanation": "The second option is supported."
+    }
+    result = _normalise_reading_questions([question] * 8)
+    assert result[0]["options"] == ["First", "Second", "Third", "Fourth"]
+    # Original index 2 pointed to the duplicate of "Second".
+    assert result[0]["correct_index"] == 1
+
+
+def test_normalise_rejects_too_few_distinct_options():
+    question = {
+        "question": "Which option is supported?",
+        "options": ["Same", " same ", "Other", "OTHER"],
+        "correct_index": 0,
+        "explanation": "Insufficient distinct options."
+    }
+    with pytest.raises(ValueError, match="distinct answer options"):
+        _normalise_reading_questions([question] * 8)
