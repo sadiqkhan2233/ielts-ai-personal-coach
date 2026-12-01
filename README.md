@@ -47,12 +47,14 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 │   ├── speech.py
 │   ├── academic.py
 │   ├── agents.py
+│   ├── phase7.py
 │   └── ui.py
 ├── supabase/migrations/001_initial_schema.sql
 ├── tests/test_config.py
 ├── tests/test_academic.py
 ├── tests/test_agents.py
-└── tests/test_phase7.py
+├── tests/test_phase7.py
+└── tests/test_security.py
 ```
 
 ## CrewAI deployment requirement
