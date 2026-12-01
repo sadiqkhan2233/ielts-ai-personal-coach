@@ -211,7 +211,6 @@ def run_learning_crew(api_key: str, model: str, learner_context: dict,
         model=f"groq/{model}",
         api_key=api_key,
         temperature=0.2,
-        max_tokens=1800,
         timeout=90,
     )
     diagnostic_agent = Agent(
