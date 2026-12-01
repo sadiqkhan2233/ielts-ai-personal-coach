@@ -16,27 +16,88 @@ def _parse(content):
     return result
 
 
+def _normalise_reading_questions(questions):
+    """Accept common equivalent answer-key formats and validate each question."""
+    if not isinstance(questions, list) or len(questions) != 8:
+        raise ValueError("The AI did not generate eight reading questions. Please try again.")
+    cleaned = []
+    for number, raw in enumerate(questions, 1):
+        if not isinstance(raw, dict):
+            raise ValueError(f"Reading question {number} was not a valid question.")
+        question = str(raw.get("question") or raw.get("prompt") or "").strip()
+        options = raw.get("options") or raw.get("choices")
+        if not isinstance(options, list):
+            raise ValueError(f"Reading question {number} is missing its answer options.")
+        options = [str(option).strip() for option in options if str(option).strip()]
+        if not question or len(options) not in (3, 4) or len(set(options)) != len(options):
+            raise ValueError(f"Reading question {number} has incomplete or duplicate options.")
+        index = raw.get("correct_index")
+        if isinstance(index, str) and index.strip().isdigit():
+            index = int(index.strip())
+        if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(options):
+            answer = raw.get("correct_answer", raw.get("answer", raw.get("correct_option")))
+            if isinstance(answer, int) and not isinstance(answer, bool):
+                # Accept one-based answer numbering when no zero-based index was supplied.
+                index = answer - 1 if 1 <= answer <= len(options) else -1
+            elif isinstance(answer, str):
+                answer_text = answer.strip()
+                index = next((i for i, option in enumerate(options)
+                              if option.casefold() == answer_text.casefold()), -1)
+                if index < 0 and answer_text.upper() in ("A", "B", "C", "D"):
+                    letter_index = ord(answer_text.upper()) - ord("A")
+                    index = letter_index if letter_index < len(options) else -1
+            else:
+                index = -1
+        if not 0 <= index < len(options):
+            raise ValueError(f"Reading question {number} is missing a valid correct answer.")
+        explanation = str(raw.get("explanation") or raw.get("reason") or "").strip()
+        if not explanation:
+            explanation = "Review the relevant information in the passage to understand why this option is correct."
+        cleaned.append({
+            "type": str(raw.get("type") or "multiple_choice"),
+            "question": question,
+            "options": options,
+            "correct_index": index,
+            "explanation": explanation,
+        })
+    return cleaned
+
+
 def generate_reading_practice(api_key, model, difficulty="Intermediate", topic="Science and technology"):
     response = _client(api_key).chat.completions.create(
         model=model,
         messages=[
-            {"role": "system", "content": "Create original IELTS Academic reading practice. Never reproduce copyrighted IELTS passages or official test questions. Return valid JSON only. Ensure answer key is fully supported by the passage."},
+            {"role": "system", "content": "Create original IELTS Academic reading practice. Never reproduce copyrighted IELTS passages or official test questions. Return valid JSON only. Include a correct answer and a short passage-based explanation for every question."},
             {"role": "user", "content": f"""
 Create a reading exercise for IELTS Academic.
 Difficulty: {difficulty}. Topic: {topic}.
 Write an informative passage of 450–600 words with a title and 5 paragraphs.
-Create exactly 8 questions using a mix of:
-- multiple choice (4 options)
-- true_false_not_given (options exactly ["TRUE","FALSE","NOT GIVEN"])
-- matching_heading (options are short paragraph headings)
-- sentence_completion (options are four possible completions)
-Return JSON:
-{{"title":"...","topic":"...","passage":"...","questions":[
-{{"type":"multiple_choice","question":"...","options":["...","...","...","..."],"correct_index":0,"explanation":"..."}}
-]}}
-Every question must have four options and a correct_index from 0 to 3.
-For true_false_not_given, distinguish carefully between contradiction and information not stated.
-The passage and questions must be original, academically styled and factually coherent.
+Create exactly 8 questions. Use a mix of multiple choice, TRUE/FALSE/NOT GIVEN,
+matching headings and sentence completion. Use 3 options for TRUE/FALSE/NOT GIVEN
+and 4 options for other question types.
+Return exactly this JSON structure:
+{{
+  "title": "Passage title",
+  "topic": "{topic}",
+  "passage": "Full passage text",
+  "questions": [
+    {{
+      "type": "multiple_choice",
+      "question": "Question text",
+      "options": ["Option A", "Option B", "Option C", "Option D"],
+      "correct_index": 0,
+      "explanation": "Explain using evidence from the passage."
+    }}
+  ]
+}}
+IMPORTANT:
+- Every question must have a non-empty question, an options array with 3 or 4 non-empty choices,
+  an integer correct_index starting at ZERO, and a non-empty explanation.
+- correct_index must point to the exact correct option in that question's options array.
+- Do not use fields named answer, correct_answer, or answer_key; use correct_index only.
+- For TRUE/FALSE/NOT GIVEN use exactly ["TRUE", "FALSE", "NOT GIVEN"].
+- Include exactly eight question objects.
+- Ensure every answer is directly supported by the passage and the questions are original.
 """},
         ],
         response_format={"type": "json_object"}, max_completion_tokens=5000,
@@ -46,16 +107,9 @@ The passage and questions must be original, academically styled and factually co
     passage, questions = data.get("passage"), data.get("questions")
     if not isinstance(passage, str) or len(passage.split()) < 250:
         raise ValueError("The generated reading passage was incomplete. Please try again.")
-    if not isinstance(questions, list) or len(questions) != 8:
-        raise ValueError("The AI did not generate eight reading questions. Please try again.")
-    for q in questions:
-        if (not isinstance(q, dict) or not q.get("question")
-                or not isinstance(q.get("options"), list) or len(q["options"]) != 4
-                or q.get("correct_index") not in (0, 1, 2, 3) or not q.get("explanation")):
-            raise ValueError("A reading question was incomplete. Please generate another exercise.")
+    questions = _normalise_reading_questions(questions)
     return {"title": str(data.get("title") or "Academic Reading"),
             "topic": str(data.get("topic") or topic), "passage": passage, "questions": questions}
-
 
 def review_academic_writing(api_key, model, task_type, prompt, response_text, explanation_language="English"):
     task_label = "Task 1 report" if task_type == "task_1" else "Task 2 essay"
