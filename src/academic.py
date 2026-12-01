@@ -17,30 +17,55 @@ def _parse(content):
 
 
 def _normalise_reading_questions(questions):
-    """Accept common equivalent answer-key formats and validate each question."""
+    """Clean model-generated choices while preserving the correct answer index."""
     if not isinstance(questions, list) or len(questions) != 8:
         raise ValueError("The AI did not generate eight reading questions. Please try again.")
+
     cleaned = []
     for number, raw in enumerate(questions, 1):
         if not isinstance(raw, dict):
             raise ValueError(f"Reading question {number} was not a valid question.")
+
         question = str(raw.get("question") or raw.get("prompt") or "").strip()
-        options = raw.get("options") or raw.get("choices")
-        if not isinstance(options, list):
-            raise ValueError(f"Reading question {number} is missing its answer options.")
-        options = [str(option).strip() for option in options if str(option).strip()]
-        if not question or len(options) not in (3, 4) or len(set(options)) != len(options):
-            raise ValueError(f"Reading question {number} has incomplete or duplicate options.")
+        raw_options = raw.get("options") or raw.get("choices")
+        if not question or not isinstance(raw_options, list):
+            raise ValueError(f"Reading question {number} is missing its question or answer options.")
+
+        # Models sometimes repeat an option with different spacing/capitalisation.
+        # Deduplicate safely and remap correct_index so the answer remains correct.
+        options = []
+        old_to_new = {}
+        seen = {}
+        for old_index, value in enumerate(raw_options):
+            option = " ".join(str(value).split())
+            if not option:
+                continue
+            identity = option.casefold()
+            if identity not in seen:
+                seen[identity] = len(options)
+                options.append(option)
+            old_to_new[old_index] = seen[identity]
+
+        if len(options) not in (3, 4):
+            raise ValueError(
+                f"Reading question {number} has fewer than three distinct answer options. "
+                "Please generate another exercise."
+            )
+
         index = raw.get("correct_index")
         if isinstance(index, str) and index.strip().isdigit():
             index = int(index.strip())
-        if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(options):
+
+        # First honour a valid zero-based index from the original options list.
+        if (isinstance(index, int) and not isinstance(index, bool)
+                and index in old_to_new):
+            index = old_to_new[index]
+        else:
             answer = raw.get("correct_answer", raw.get("answer", raw.get("correct_option")))
             if isinstance(answer, int) and not isinstance(answer, bool):
-                # Accept one-based answer numbering when no zero-based index was supplied.
                 index = answer - 1 if 1 <= answer <= len(options) else -1
             elif isinstance(answer, str):
-                answer_text = answer.strip()
+                answer_text = " ".join(answer.split())
                 index = next((i for i, option in enumerate(options)
                               if option.casefold() == answer_text.casefold()), -1)
                 if index < 0 and answer_text.upper() in ("A", "B", "C", "D"):
@@ -48,11 +73,14 @@ def _normalise_reading_questions(questions):
                     index = letter_index if letter_index < len(options) else -1
             else:
                 index = -1
-        if not 0 <= index < len(options):
+
+        if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(options):
             raise ValueError(f"Reading question {number} is missing a valid correct answer.")
+
         explanation = str(raw.get("explanation") or raw.get("reason") or "").strip()
         if not explanation:
             explanation = "Review the relevant information in the passage to understand why this option is correct."
+
         cleaned.append({
             "type": str(raw.get("type") or "multiple_choice"),
             "question": question,
@@ -91,7 +119,7 @@ Return exactly this JSON structure:
   ]
 }}
 IMPORTANT:
-- Every question must have a non-empty question, an options array with 3 or 4 non-empty choices,
+- Every question must have a non-empty question, an options array with 3 or 4 distinct non-empty choices,
   an integer correct_index starting at ZERO, and a non-empty explanation.
 - correct_index must point to the exact correct option in that question's options array.
 - Do not use fields named answer, correct_answer, or answer_key; use correct_index only.
