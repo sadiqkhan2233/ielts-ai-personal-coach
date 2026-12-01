@@ -5,3 +5,5 @@ python-dotenv==1.0.1
 pytest==8.3.4
 groq>=0.11.0,<1.0.0
 gTTS>=2.5.4,<3.0.0
+# CrewAI is skipped on Python 3.14 because upstream currently requires Python <3.14.
+crewai[litellm]>=1.15.47,<1.16.0; python_version < "3.14"
