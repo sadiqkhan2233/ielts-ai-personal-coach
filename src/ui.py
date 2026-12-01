@@ -666,20 +666,23 @@ def render_learning_analytics(client, user):
     cols[2].metric("Study minutes logged", data["completed_minutes"])
     cols[3].metric("Mock tests completed", data["mock_tests_completed"])
     labels = {"listening": "Listening", "reading": "Reading", "writing": "Writing", "speaking": "Speaking"}
-    chart_rows = []
-    for skill, result in data["skills"].items():
-        if result["latest_score"] is not None:
-            chart_rows.append({"Skill": labels[skill], "Latest practice score (%)": result["latest_score"]})
-    if chart_rows:
-        st.subheader("Latest objective practice scores")
-        st.bar_chart(chart_rows, x="Skill", y="Latest practice score (%)")
-    else:
-        st.info("No numeric practice scores have been saved yet. Complete Listening or Reading exercises to start your chart.")
-    cols = st.columns(4)
-    for col, (skill, result) in zip(cols, data["skills"].items()):
-        latest = result["latest_score"]
-        col.metric(labels[skill], f"{latest:.1f}%" if latest is not None else "Not assessed",
-                   f"{result['attempts']} saved score(s)")
+    st.subheader("Latest practice scores")
+    st.caption("Compact view · percentages are based only on saved numeric assessments.")
+    skill_items = list(data["skills"].items())
+    for start in range(0, len(skill_items), 2):
+        row_cols = st.columns(2)
+        for col, (skill, result) in zip(row_cols, skill_items[start:start + 2]):
+            latest = result["latest_score"]
+            with col:
+                if latest is None:
+                    st.markdown(f"**{labels[skill]}** · Not assessed")
+                    st.progress(0.0)
+                    st.caption(f"{result['attempts']} saved score(s)")
+                else:
+                    score = max(0.0, min(100.0, float(latest)))
+                    st.markdown(f"**{labels[skill]}** · {score:.1f}%")
+                    st.progress(score / 100.0)
+                    st.caption(f"{result['attempts']} saved score(s)")
     st.subheader("Study activity")
     st.write(f"Completed activities: **{data['activities_completed']} / {data['activities_total']}**")
     st.write(f"Completed study time: **{data['completed_minutes']} minutes** · Allocated: **{data['allocated_minutes']} minutes**")
