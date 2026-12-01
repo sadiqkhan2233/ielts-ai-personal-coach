@@ -1,0 +1,202 @@
+"""Phase 7: vocabulary revision, learner analytics and four-skill mock tests."""
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _rows(client: Any, table: str, columns: str, user_id: str,
+          order_column: str = "created_at", limit: int = 200) -> list[dict]:
+    try:
+        response = (client.table(table).select(columns).eq("user_id", user_id)
+                    .order(order_column, desc=True).limit(limit).execute())
+        return response.data or []
+    except Exception:
+        return []
+
+
+def get_vocabulary(client: Any, user_id: str, due_only: bool = False,
+                   limit: int = 100) -> list[dict]:
+    query = (client.table("vocabulary_bank")
+             .select("id,word,meaning,example_sentence,urdu_explanation,next_review_at,review_interval_days,created_at")
+             .eq("user_id", user_id))
+    if due_only:
+        query = query.lte("next_review_at", _now().isoformat())
+    response = query.order("next_review_at").limit(limit).execute()
+    return response.data or []
+
+
+def save_vocabulary(client: Any, user_id: str, word: str, meaning: str,
+                    example_sentence: str = "", urdu_explanation: str = "") -> dict:
+    word = " ".join((word or "").split()).strip()
+    meaning = (meaning or "").strip()
+    if not word or not meaning:
+        raise ValueError("Please provide both a vocabulary word and its meaning.")
+    if len(word) > 100 or len(meaning) > 1000:
+        raise ValueError("The word or meaning is too long.")
+    now = _now()
+    payload = {
+        "user_id": user_id, "word": word, "meaning": meaning,
+        "example_sentence": (example_sentence or "").strip()[:1500],
+        "urdu_explanation": (urdu_explanation or "").strip()[:1000],
+        "next_review_at": now.isoformat(), "review_interval_days": 1,
+    }
+    response = (client.table("vocabulary_bank")
+                .upsert(payload, on_conflict="user_id,word").execute())
+    if not response.data:
+        raise RuntimeError("The vocabulary item could not be saved.")
+    return response.data[0]
+
+
+def review_vocabulary(client: Any, user_id: str, item_id: str,
+                      rating: str, current_interval: int) -> dict:
+    intervals = {"Again": 1, "Hard": max(1, int(current_interval)),
+                 "Good": min(60, max(2, int(current_interval) * 2)),
+                 "Easy": min(90, max(4, round(int(current_interval) * 2.5)))}
+    if rating not in intervals:
+        raise ValueError("Choose Again, Hard, Good or Easy.")
+    interval = intervals[rating]
+    next_review = (_now() + timedelta(days=interval)).isoformat()
+    response = (client.table("vocabulary_bank")
+                .update({"review_interval_days": interval, "next_review_at": next_review})
+                .eq("id", item_id).eq("user_id", user_id).execute())
+    if not response.data:
+        raise RuntimeError("The review schedule could not be updated.")
+    return response.data[0]
+
+
+def get_learning_analytics(client: Any, user_id: str) -> dict:
+    scores = _rows(client, "skill_scores",
+                   "skill,score,score_type,recorded_at", user_id, "recorded_at", 500)
+    activities = _rows(client, "learning_activities",
+                       "title,allocated_minutes,completed_minutes,status,created_at",
+                       user_id, "created_at", 500)
+    errors = _rows(client, "error_notebook",
+                   "skill,error_category,recurrence_count,next_review_at,created_at",
+                   user_id, "created_at", 200)
+    words = _rows(client, "vocabulary_bank",
+                  "word,next_review_at,review_interval_days,created_at",
+                  user_id, "created_at", 500)
+    mocks = _rows(client, "mock_tests",
+                  "test_type,status,results,created_at,completed_at",
+                  user_id, "created_at", 100)
+
+    by_skill = {}
+    for skill in ("listening", "reading", "writing", "speaking"):
+        entries = [x for x in scores if x.get("skill") == skill and x.get("score") is not None]
+        numeric = []
+        for item in entries:
+            try:
+                numeric.append(float(item["score"]))
+            except (TypeError, ValueError):
+                pass
+        by_skill[skill] = {
+            "attempts": len(entries),
+            "latest_score": numeric[0] if numeric else None,
+            "average_score": round(sum(numeric) / len(numeric), 1) if numeric else None,
+            "history": list(reversed([
+                {"date": x.get("recorded_at", "")[:10], "score": float(x["score"])}
+                for x in entries if x.get("score") is not None
+            ])),
+        }
+
+    completed_minutes = sum(int(x.get("completed_minutes") or 0) for x in activities)
+    allocated_minutes = sum(int(x.get("allocated_minutes") or 0) for x in activities)
+    error_counts = {}
+    for item in errors:
+        key = f"{item.get('skill', 'general')} · {item.get('error_category', 'Other')}"
+        error_counts[key] = error_counts.get(key, 0) + int(item.get("recurrence_count") or 1)
+    due_words = 0
+    now = _now()
+    for item in words:
+        try:
+            if not item.get("next_review_at") or datetime.fromisoformat(
+                    item["next_review_at"].replace("Z", "+00:00")) <= now:
+                due_words += 1
+        except (ValueError, TypeError):
+            due_words += 1
+
+    completed_mocks = [x for x in mocks if x.get("status") == "completed"]
+    return {
+        "skills": by_skill,
+        "completed_minutes": completed_minutes,
+        "allocated_minutes": allocated_minutes,
+        "activities_total": len(activities),
+        "activities_completed": sum(x.get("status") == "completed" for x in activities),
+        "vocabulary_total": len(words),
+        "vocabulary_due": due_words,
+        "error_categories": sorted(error_counts.items(), key=lambda x: x[1], reverse=True)[:8],
+        "mock_tests_total": len(mocks),
+        "mock_tests_completed": len(completed_mocks),
+        "mock_history": completed_mocks[:10],
+    }
+
+
+def build_full_mock_test(api_key: str, model: str) -> dict:
+    """Compose an original four-skill mock using existing validated generators."""
+    from src.speech import generate_listening_exercise
+    from src.academic import generate_reading_practice
+
+    listening = generate_listening_exercise(
+        api_key, model, "Advanced", "IELTS Academic lecture and university discussion"
+    )
+    reading = generate_reading_practice(
+        api_key, model, "Advanced", "Science, education and society"
+    )
+    return {
+        "title": "IELTS Academic Full Practice Mock",
+        "listening": listening,
+        "reading": reading,
+        "writing": {
+            "task_type": "task_2",
+            "prompt": "Some people believe that universities should focus mainly on preparing students for employment, while others argue that the main purpose of university is to develop knowledge and critical thinking. Discuss both views and give your own opinion.",
+            "recommended_minutes": 40,
+            "minimum_words": 250,
+        },
+        "speaking": {
+            "part": 2,
+            "prompt": "Describe an important skill you learned or would like to learn. You should say what the skill is, how you learned or would learn it, what challenges may be involved, and explain why this skill is important to you.",
+            "recommended_minutes": 3,
+        },
+        "time_limits_minutes": {"listening": 15, "reading": 20, "writing": 40, "speaking": 3},
+    }
+
+
+def create_mock_record(client: Any, user_id: str, test: dict) -> dict:
+    response = client.table("mock_tests").insert({
+        "user_id": user_id, "test_type": "full_academic",
+        "status": "in_progress", "started_at": _now().isoformat(),
+        "results": {"test": test},
+    }).execute()
+    if not response.data:
+        raise RuntimeError("The mock test was generated but could not be saved.")
+    return response.data[0]
+
+
+def complete_mock_record(client: Any, user_id: str, test_id: str,
+                         result: dict) -> dict:
+    response = (client.table("mock_tests")
+                .update({"status": "completed", "completed_at": _now().isoformat(),
+                         "results": result})
+                .eq("id", test_id).eq("user_id", user_id).execute())
+    if not response.data:
+        raise RuntimeError("Your mock result could not be saved.")
+    return response.data[0]
+
+
+def get_latest_in_progress_mock(client: Any, user_id: str) -> dict | None:
+    response = (client.table("mock_tests")
+                .select("id,test_type,status,started_at,results,created_at")
+                .eq("user_id", user_id).eq("status", "in_progress")
+                .order("created_at", desc=True).limit(1).execute())
+    return response.data[0] if response.data else None
+
+
+def get_mock_history(client: Any, user_id: str, limit: int = 10) -> list[dict]:
+    response = (client.table("mock_tests")
+                .select("id,test_type,status,started_at,completed_at,results,created_at")
+                .eq("user_id", user_id).order("created_at", desc=True)
+                .limit(limit).execute())
+    return response.data or []
