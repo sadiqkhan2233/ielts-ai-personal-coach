@@ -375,7 +375,7 @@ def _render_writing(client, user, settings, profile):
         st.info("Develop a clear position, explain your ideas and support them with relevant examples.")
     st.markdown("**Your task prompt**")
     st.write(prompt)
-    language = profile.get("preferred_explanation_language", settings.explanation_language)
+    language = profile.get("preferred_explanation_language") or "English"
     with st.form("academic_writing_form"):
         response_text = st.text_area("Write your answer in English", height=320,
             placeholder="Write your complete IELTS response here...")
