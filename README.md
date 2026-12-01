@@ -11,7 +11,7 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 - Groq API connection using `openai/gpt-oss-120b`
 - AI-generated daily IELTS lesson, saved once per learner per day
 - Grammar and sentence feedback with detected errors saved to the private error notebook
-- Listening: audio upload, Whisper transcription, five generated comprehension questions, automatic scoring and saved attempts
+- Listening: built-in AI-generated IELTS-style scripts, automatic MP3 voice generation, five comprehension questions, automatic scoring and saved attempts; no learner audio upload required
 - Speaking: Parts 1–3 audio recording, Whisper transcription, transcript-based AI feedback and saved speaking sessions
 - Uses the existing Supabase schema; no additional SQL migration is required
 
@@ -63,9 +63,9 @@ Keep all real credentials in Streamlit secrets only. Never commit API keys to Gi
 
 1. **Foundation:** Supabase, authentication and dashboard — implemented and tested by the owner.
 2. **Groq foundation:** model configuration and connection test — implemented and tested by the owner.
-3. **Learning engine:** adaptive daily lesson generation, grammar feedback and private error notebook — implemented in the current development branch; awaiting review and merge.
+3. **Learning engine:** adaptive daily lesson generation, grammar feedback and private error notebook — implemented and tested by the owner.
 4. **Reading and Writing:** structured practice, answer checking and detailed writing-criterion feedback.
-5. **Speaking and Listening:** audio recording, transcription, comprehension and feedback.
+5. **Speaking and Listening:** Speaking audio recording and transcript feedback; built-in generated Listening audio, comprehension questions and scoring.
 6. **CrewAI workflows:** diagnostic, lesson planning, skill coaching and adaptive learning agent orchestration.
 7. **Portfolio features:** vocabulary, spaced repetition, analytics and mock tests.
 8. **Hardening:** automated tests, security review and deployment checks.

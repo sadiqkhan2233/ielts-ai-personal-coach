@@ -1,6 +1,9 @@
-"""Audio transcription and IELTS speaking/listening feedback."""
+"""Audio transcription, generated listening practice and speaking feedback."""
 import json
+from io import BytesIO
+
 from groq import Groq
+from gtts import gTTS
 
 
 def _client(api_key):
@@ -14,6 +17,71 @@ def _json(content):
     if not isinstance(result, dict):
         raise ValueError("The AI returned an unexpected response.")
     return result
+
+
+def _validate_listening_exercise(result):
+    script = result.get("script", "")
+    questions = result.get("questions")
+    if not isinstance(script, str) or not 100 <= len(script.split()) <= 450:
+        raise ValueError("The generated listening script was too short or too long. Please generate another.")
+    if not isinstance(questions, list) or len(questions) != 5:
+        raise ValueError("The AI did not create exactly five listening questions.")
+    for item in questions:
+        if (not isinstance(item, dict) or not item.get("question")
+                or not isinstance(item.get("options"), list)
+                or len(item["options"]) != 4
+                or item.get("correct_index") not in (0, 1, 2, 3)
+                or not item.get("explanation")):
+            raise ValueError("The generated listening questions were incomplete.")
+    return {
+        "title": str(result.get("title") or "IELTS Listening Practice"),
+        "section": str(result.get("section") or "Academic listening"),
+        "script": script,
+        "questions": questions,
+    }
+
+
+def generate_listening_exercise(api_key, model, difficulty="Intermediate", section="Academic lecture"):
+    """Generate an original IELTS-style listening script and five questions."""
+    completion = _client(api_key).chat.completions.create(
+        model=model,
+        messages=[
+            {"role": "system", "content": "You are an expert IELTS Academic listening material writer. Create original practice only; never reproduce real IELTS or copyrighted test content. Return valid JSON only. Questions and answer key must be based strictly on the script."},
+            {"role": "user", "content": f"""
+Create one original IELTS-style listening exercise.
+Difficulty: {difficulty}. Listening context: {section}.
+Write a natural spoken script of approximately 180–250 words. Use realistic spoken English,
+clear speaker turns where suitable, and useful factual details. Do not add stage directions
+that would be spoken aloud. Make it suitable for an IELTS Academic learner aiming for Band 7.
+Create exactly five four-option multiple-choice questions testing a mix of main idea,
+specific details, purpose and inference. Distractors must be plausible but unambiguously wrong.
+Return this JSON structure:
+{{
+ "title":"short exercise title",
+ "section":"context label",
+ "script":"complete spoken script",
+ "questions":[
+  {{"question":"...","options":["...","...","...","..."],"correct_index":0,"explanation":"..."}}
+ ]
+}}
+The learner must not see the script or correct answers before submitting.
+"""},
+        ],
+        response_format={"type": "json_object"},
+        max_completion_tokens=2600,
+        reasoning_effort="low",
+    )
+    return _validate_listening_exercise(_json(completion.choices[0].message.content))
+
+
+def synthesize_listening_audio(script, language="en", accent="co.uk"):
+    """Convert generated script into an in-memory MP3 using Google TTS."""
+    if not script or not script.strip():
+        raise ValueError("There is no listening script to convert into audio.")
+    audio = BytesIO()
+    gTTS(text=script, lang=language, tld=accent, slow=False).write_to_fp(audio)
+    audio.seek(0)
+    return audio.getvalue()
 
 
 def transcribe_audio(api_key, model, audio_bytes, filename, mime_type="audio/webm"):

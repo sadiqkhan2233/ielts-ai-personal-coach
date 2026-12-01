@@ -5,7 +5,10 @@ import plotly.graph_objects as go
 from src.database import fetch_profile
 from src.llm import test_groq_connection, review_grammar
 from src.learning import create_today_plan, get_today_plan, save_grammar_errors
-from src.speech import transcribe_audio, generate_listening_quiz, review_speaking_transcript
+from src.speech import (
+    transcribe_audio, generate_listening_quiz, review_speaking_transcript,
+    generate_listening_exercise, synthesize_listening_audio,
+)
 
 
 def render_sidebar(user) -> None:
@@ -33,61 +36,99 @@ def render_sidebar(user) -> None:
 
 
 def _render_listening(client, user, settings):
-    st.subheader("🎧 IELTS Listening Practice")
-    st.write("Upload an English audio clip. Listen first, then answer five AI-generated comprehension questions.")
-    audio = st.file_uploader("Upload audio (MP3, WAV, M4A or WebM)", type=["mp3", "wav", "m4a", "webm", "ogg"], key="listen_upload")
-    if audio:
-        data = audio.getvalue()
-        st.audio(data, format=audio.type or "audio/wav")
-        if st.button("Prepare listening quiz", type="primary"):
-            with st.spinner("Transcribing audio and preparing questions..."):
-                try:
-                    transcript = transcribe_audio(settings.groq_api_key, settings.groq_stt_model, data, audio.name, audio.type)
-                    st.session_state["listen_transcript"] = transcript
-                    st.session_state["listen_quiz"] = generate_listening_quiz(settings.groq_api_key, settings.groq_model, transcript)
-                    st.session_state.pop("listen_result", None)
-                    st.success("Quiz ready. Your transcript remains hidden until you submit.")
-                except Exception as exc:
-                    st.error(f"Listening preparation failed: {type(exc).__name__}: {exc}")
-    quiz = st.session_state.get("listen_quiz")
-    if quiz:
-        with st.form("listen_answers"):
-            answers = []
-            for i, q in enumerate(quiz["questions"]):
-                st.markdown(f"**{i + 1}. {q['question']}**")
-                answers.append(st.radio("Select an answer", q["options"], index=None, key=f"listen_{i}", label_visibility="collapsed"))
-            submitted = st.form_submit_button("Submit answers", type="primary")
-        if submitted:
-            if any(a is None for a in answers):
-                st.warning("Please answer all five questions.")
-            else:
-                qs = quiz["questions"]
-                score = sum(a == q["options"][q["correct_index"]] for a, q in zip(answers, qs))
-                result = {"score": score, "max_score": 5, "percentage": score * 20,
-                    "details": [{"your_answer": a, "correct_answer": q["options"][q["correct_index"]],
-                    "explanation": q["explanation"], "correct": a == q["options"][q["correct_index"]]}
-                    for a, q in zip(answers, qs)]}
-                st.session_state["listen_result"] = result
-                try:
-                    client.table("exercise_attempts").insert({"user_id": str(user.id),
-                        "submitted_answer": {"answers": answers}, "objective_score": score,
-                        "max_score": 5, "feedback": result}).execute()
-                    client.table("skill_scores").insert({"user_id": str(user.id), "skill": "listening",
-                        "score": score * 20, "score_type": "practice_percentage"}).execute()
-                    st.success("Your result was saved.")
-                except Exception as exc:
-                    st.error(f"Score calculated, but saving failed: {type(exc).__name__}: {exc}")
-    result = st.session_state.get("listen_result")
-    if result:
-        st.metric("Listening result", f"{result['score']}/5", f"{result['percentage']}%")
-        for i, detail in enumerate(result["details"], 1):
-            with st.expander(f"Question {i} — {'Correct' if detail['correct'] else 'Review'}"):
-                st.write(f"Your answer: {detail['your_answer']}")
-                st.write(f"Correct answer: {detail['correct_answer']}")
-                st.write(detail["explanation"])
-        with st.expander("Show audio transcript"):
-            st.write(st.session_state.get("listen_transcript", ""))
+    st.subheader("🎧 Built-in IELTS Listening Practice")
+    st.write("No audio upload is needed. Your AI tutor creates an original listening script, turns it into spoken audio, and prepares questions.")
 
+    if not settings.groq_ready:
+        st.warning("Configure GROQ_API_KEY in Streamlit Cloud secrets to generate listening exercises.")
+        return
+
+    left, right = st.columns(2)
+    with left:
+        difficulty = st.selectbox("Difficulty", ["Beginner", "Intermediate", "Advanced"], index=1)
+    with right:
+        section = st.selectbox("Listening context", [
+            "Academic lecture", "University discussion", "Campus conversation",
+            "Research presentation", "Student and tutor conversation"
+        ])
+
+    if st.button("Generate a new listening exercise", type="primary", use_container_width=True):
+        with st.spinner("Your AI tutor is writing a listening exercise and creating the audio..."):
+            try:
+                exercise = generate_listening_exercise(settings.groq_api_key, settings.groq_model, difficulty, section)
+                audio_bytes = synthesize_listening_audio(exercise["script"])
+                st.session_state["built_listening_exercise"] = exercise
+                st.session_state["built_listening_audio"] = audio_bytes
+                st.session_state["built_listening_difficulty"] = difficulty
+                st.session_state.pop("built_listening_result", None)
+                st.success("Your new listening exercise is ready.")
+            except Exception as exc:
+                st.error(f"Could not create the listening exercise: {type(exc).__name__}: {exc}")
+
+    exercise = st.session_state.get("built_listening_exercise")
+    audio_bytes = st.session_state.get("built_listening_audio")
+    if exercise and audio_bytes:
+        st.markdown(f"### {exercise['title']}")
+        st.caption(f"{exercise['section']} · {st.session_state.get('built_listening_difficulty', difficulty)}")
+        st.audio(audio_bytes, format="audio/mp3")
+        st.caption("Listen as many times as you need. The transcript and answer key stay hidden until you submit.")
+        with st.form("built_listening_answers"):
+            answers = []
+            for i, question in enumerate(exercise["questions"]):
+                st.markdown(f"**{i + 1}. {question['question']}**")
+                answers.append(st.radio("Choose one answer", question["options"], index=None,
+                    key=f"built_listen_{i}", label_visibility="collapsed"))
+            submitted = st.form_submit_button("Submit listening answers", type="primary", use_container_width=True)
+
+        if submitted:
+            if any(answer is None for answer in answers):
+                st.warning("Please answer all five questions before submitting.")
+            else:
+                questions = exercise["questions"]
+                score = sum(answer == question["options"][question["correct_index"]]
+                    for answer, question in zip(answers, questions))
+                result = {
+                    "score": score, "max_score": 5, "percentage": score * 20,
+                    "details": [
+                        {"question": question["question"], "your_answer": answer,
+                         "correct_answer": question["options"][question["correct_index"]],
+                         "explanation": question["explanation"],
+                         "correct": answer == question["options"][question["correct_index"]]}
+                        for answer, question in zip(answers, questions)
+                    ],
+                }
+                st.session_state["built_listening_result"] = result
+                try:
+                    client.table("exercise_attempts").insert({
+                        "user_id": str(user.id),
+                        "submitted_answer": {"answers": answers, "exercise_title": exercise["title"],
+                            "difficulty": st.session_state.get("built_listening_difficulty", difficulty)},
+                        "objective_score": score, "max_score": 5, "feedback": result,
+                    }).execute()
+                    client.table("skill_scores").insert({
+                        "user_id": str(user.id), "skill": "listening",
+                        "score": score * 20, "score_type": "practice_percentage",
+                    }).execute()
+                    st.session_state["built_listening_saved"] = True
+                except Exception as exc:
+                    st.session_state["built_listening_saved"] = False
+                    st.error(f"Your score was calculated but could not be saved: {type(exc).__name__}: {exc}")
+
+        result = st.session_state.get("built_listening_result")
+        if result:
+            st.divider()
+            st.metric("Your listening result", f"{result['score']}/5", f"{result['percentage']}%")
+            if st.session_state.get("built_listening_saved"):
+                st.success("Your result was saved to your learning history.")
+            for i, detail in enumerate(result["details"], start=1):
+                with st.expander(f"{'Correct' if detail['correct'] else 'Review'} · Question {i}"):
+                    st.write(f"**Your answer:** {detail['your_answer']}")
+                    st.write(f"**Correct answer:** {detail['correct_answer']}")
+                    st.write(detail["explanation"])
+            with st.expander("Read the transcript after completing the exercise"):
+                st.write(exercise["script"])
+    elif exercise and not audio_bytes:
+        st.warning("The exercise script was generated, but its audio was not created. Select Generate a new listening exercise to retry.")
 
 def _render_speaking(client, user, settings):
     st.subheader("🎙️ IELTS Speaking Practice")
