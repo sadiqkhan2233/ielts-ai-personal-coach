@@ -89,8 +89,12 @@ def transcribe_audio(api_key, model, audio_bytes, filename, mime_type="audio/web
         raise ValueError("The audio recording is empty.")
     if len(audio_bytes) > 20 * 1024 * 1024:
         raise ValueError("Please use an audio file smaller than 20 MB.")
+    safe_mime = (mime_type or "audio/webm").split(";", 1)[0].strip().lower()
+    allowed_mimes = {"audio/webm", "audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp4", "audio/ogg", "audio/x-m4a"}
+    if safe_mime not in allowed_mimes:
+        raise ValueError("Unsupported audio format. Please record or upload a supported audio file.")
     response = _client(api_key).audio.transcriptions.create(
-        file=(filename or "recording.webm", audio_bytes, mime_type or "application/octet-stream"),
+        file=(filename or "recording.webm", audio_bytes, safe_mime),
         model=model, response_format="json",
     )
     transcript = getattr(response, "text", "") or ""
