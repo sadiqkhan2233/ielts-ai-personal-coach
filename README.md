@@ -16,6 +16,9 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 - Reading: original AI-generated Academic passages, eight comprehension questions, answer explanations, automatic scoring and saved attempts
 - Writing: Academic Task 1 reports and Task 2 essays, four-criterion formative feedback, word-count guidance, corrected excerpts, sample improvements and saved submissions
 - Uses the existing Supabase schema; no additional SQL migration is required
+- CrewAI multi-agent studio: diagnostic analyst, learning planner, skill coach, adaptive strategist and progress evaluator
+- CrewAI agents receive only bounded summaries of the signed-in learner's own saved records; Supabase credentials and database tools are never exposed to agents
+- Multi-agent plans are saved in the existing learner-owned `learning_activities` table
 
 ## Repository structure
 
@@ -40,7 +43,7 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 └── tests/test_academic.py
 ```
 
-## Supabase setup
+## CrewAI deployment requirement\n\nCrewAI currently requires Python `>=3.10,<3.14`. The dependency is conditional in `requirements.txt`, so deployments using Python 3.14 skip CrewAI rather than breaking the existing IELTS application. To enable the multi-agent studio, open your Streamlit Community Cloud app → **Manage app → Settings**, select **Python 3.12** (or another supported version from 3.10 to 3.13) if the setting is available, save, and redeploy. Confirm the app logs show the CrewAI and LiteLLM dependencies installed. No additional API key is required; the workflow reuses the existing Groq API key and configured model.\n\n## CrewAI workflow\n\nThe dashboard's **CrewAI Multi-Agent Learning Studio** runs five agents sequentially:\n\n1. **Diagnostic Analyst** reviews available recent skill results, attempts, writing feedback, speaking feedback and recurring errors.\n2. **Learning Planner** prepares 3–6 activities totalling the learner's exact daily goal.\n3. **Skill Coach** turns the plan into practical skill guidance and mini-exercises.\n4. **Adaptive Strategist** recommends evidence-based changes to future practice difficulty and skill balance.\n5. **Progress Evaluator** checks consistency and returns the final structured report.\n\nThe application fetches learner records using the signed-in Supabase client and existing row-level security. The agents do not have direct database tools, service-role credentials, or access to other learners' data. Missing records are treated as missing evidence, not as zero scores. Each generated plan is saved as a learner-owned activity in the existing `learning_activities` table. The workflow does not create official IELTS band scores.\n\n## Supabase setup
 
 1. Create a project at https://supabase.com/.
 2. Open SQL Editor in your Supabase project.
