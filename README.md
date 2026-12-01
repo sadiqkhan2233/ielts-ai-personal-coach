@@ -11,6 +11,9 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 - Groq API connection using `openai/gpt-oss-120b`
 - AI-generated daily IELTS lesson, saved once per learner per day
 - Grammar and sentence feedback with detected errors saved to the private error notebook
+- Listening: audio upload, Whisper transcription, five generated comprehension questions, automatic scoring and saved attempts
+- Speaking: Parts 1–3 audio recording, Whisper transcription, transcript-based AI feedback and saved speaking sessions
+- Uses the existing Supabase schema; no additional SQL migration is required
 
 ## Repository structure
 
@@ -27,6 +30,7 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 │   ├── database.py
 │   ├── learning.py
 │   ├── llm.py
+│   ├── speech.py
 │   └── ui.py
 ├── supabase/migrations/001_initial_schema.sql
 └── tests/test_config.py
