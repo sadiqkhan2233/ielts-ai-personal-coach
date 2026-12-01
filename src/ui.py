@@ -855,11 +855,14 @@ def render_mock_test_centre(client, user, settings, profile):
                                       key=f"mock_l_{test_id}_{i}", label_visibility="collapsed"))
         l_submit = st.form_submit_button("Submit Listening section")
     if l_submit:
-        try:
-            _save_mock_section(client, uid, test_id, test, "listening", _score_mock_questions(listening["questions"], l_answers))
-            st.success("Listening answers recorded for this mock.")
-        except Exception as exc:
-            st.error(str(exc))
+        if _mock_section_expired(test_id, "listening"):
+            st.error("Listening time has expired. This section was not submitted.")
+        else:
+            try:
+                _save_mock_section(client, uid, test_id, test, "listening", _score_mock_questions(listening["questions"], l_answers))
+                st.success("Listening answers recorded for this mock.")
+            except Exception as exc:
+                st.error(str(exc))
 
     st.divider()
     st.subheader("Section 2 — Academic Reading")
@@ -875,11 +878,14 @@ def render_mock_test_centre(client, user, settings, profile):
                                       key=f"mock_r_{test_id}_{i}", label_visibility="collapsed"))
         r_submit = st.form_submit_button("Submit Reading section")
     if r_submit:
-        try:
-            _save_mock_section(client, uid, test_id, test, "reading", _score_mock_questions(reading["questions"], r_answers))
-            st.success("Reading answers recorded for this mock.")
-        except Exception as exc:
-            st.error(str(exc))
+        if _mock_section_expired(test_id, "reading"):
+            st.error("Reading time has expired. This section was not submitted.")
+        else:
+            try:
+                _save_mock_section(client, uid, test_id, test, "reading", _score_mock_questions(reading["questions"], r_answers))
+                st.success("Reading answers recorded for this mock.")
+            except Exception as exc:
+                st.error(str(exc))
 
     st.divider()
     st.subheader("Section 3 — Academic Writing")
@@ -891,7 +897,9 @@ def render_mock_test_centre(client, user, settings, profile):
         writing_text = st.text_area("Your Task 2 essay", height=260, key=f"mock_w_text_{test_id}")
         writing_submit = st.form_submit_button("Submit Writing section for AI review")
     if writing_submit:
-        if len(writing_text.split()) < 30:
+        if _mock_section_expired(test_id, "writing"):
+            st.error("Writing time has expired. This section was not submitted.")
+        elif len(writing_text.split()) < 30:
             st.warning("Write at least 30 words so the tutor can review your response.")
         elif not settings.groq_ready:
             st.error("Groq is not configured.")
@@ -921,16 +929,19 @@ def render_mock_test_centre(client, user, settings, profile):
     st.caption("Recommended time: 1 minute preparation and 1–2 minutes speaking.")
     recording = st.audio_input("Record your mock Speaking answer", key=f"mock_s_audio_{test_id}")
     if recording and st.button("Transcribe and review mock Speaking", key=f"mock_s_submit_{test_id}"):
-        with st.spinner("Transcribing and reviewing your spoken response..."):
-            try:
-                transcript = transcribe_audio(settings.groq_api_key, settings.groq_stt_model,
-                    recording.getvalue(), "mock_speaking.wav", recording.type or "audio/wav")
-                feedback = review_speaking_transcript(settings.groq_api_key, settings.groq_model,
-                    speaking.get("prompt", ""), transcript, 2)
-                _save_mock_section(client, uid, test_id, test, "speaking", {"transcript": transcript, "feedback": feedback})
-                st.success("Speaking feedback saved for this mock session.")
-            except Exception as exc:
-                st.error(f"Speaking review failed: {type(exc).__name__}: {exc}")
+        if _mock_section_expired(test_id, "speaking"):
+            st.error("Speaking time has expired. This section was not submitted.")
+        else:
+            with st.spinner("Transcribing and reviewing your spoken response..."):
+                try:
+                    transcript = transcribe_audio(settings.groq_api_key, settings.groq_stt_model,
+                        recording.getvalue(), "mock_speaking.wav", recording.type or "audio/wav")
+                    feedback = review_speaking_transcript(settings.groq_api_key, settings.groq_model,
+                        speaking.get("prompt", ""), transcript, 2)
+                    _save_mock_section(client, uid, test_id, test, "speaking", {"transcript": transcript, "feedback": feedback})
+                    st.success("Speaking feedback saved for this mock session.")
+                except Exception as exc:
+                    st.error(f"Speaking review failed: {type(exc).__name__}: {exc}")
     sr = st.session_state.get(f"mock_s_result_{test_id}")
     if sr:
         st.markdown("**Transcript**")
