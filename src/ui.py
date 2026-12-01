@@ -5,6 +5,7 @@ import plotly.graph_objects as go
 from src.database import fetch_profile
 from src.llm import test_groq_connection, review_grammar
 from src.learning import create_today_plan, get_today_plan, save_grammar_errors
+from src.speech import transcribe_audio, generate_listening_quiz, review_speaking_transcript
 
 
 def render_sidebar(user) -> None:
@@ -16,8 +17,8 @@ def render_sidebar(user) -> None:
         st.markdown("🏠 Dashboard")
         st.markdown("📚 Daily Learning Coach")
         st.markdown("✍️ Grammar & Writing Feedback")
-        st.markdown("🎙️ Speaking Lab · Coming next")
-        st.markdown("🎧 Listening Lab · Coming next")
+        st.markdown("🎙️ Speaking Lab")
+        st.markdown("🎧 Listening Lab")
         st.markdown("📖 Reading Lab · Coming next")
         st.markdown("📝 Mock Examination · Roadmap")
         st.markdown("📒 Vocabulary · Roadmap")
@@ -28,6 +29,121 @@ def render_sidebar(user) -> None:
             st.session_state.user = None
             st.session_state.auth_session = None
             st.rerun()
+
+
+
+def _render_listening(client, user, settings):
+    st.subheader("🎧 IELTS Listening Practice")
+    st.write("Upload an English audio clip. Listen first, then answer five AI-generated comprehension questions.")
+    audio = st.file_uploader("Upload audio (MP3, WAV, M4A or WebM)", type=["mp3", "wav", "m4a", "webm", "ogg"], key="listen_upload")
+    if audio:
+        data = audio.getvalue()
+        st.audio(data, format=audio.type or "audio/wav")
+        if st.button("Prepare listening quiz", type="primary"):
+            with st.spinner("Transcribing audio and preparing questions..."):
+                try:
+                    transcript = transcribe_audio(settings.groq_api_key, settings.groq_stt_model, data, audio.name, audio.type)
+                    st.session_state["listen_transcript"] = transcript
+                    st.session_state["listen_quiz"] = generate_listening_quiz(settings.groq_api_key, settings.groq_model, transcript)
+                    st.session_state.pop("listen_result", None)
+                    st.success("Quiz ready. Your transcript remains hidden until you submit.")
+                except Exception as exc:
+                    st.error(f"Listening preparation failed: {type(exc).__name__}: {exc}")
+    quiz = st.session_state.get("listen_quiz")
+    if quiz:
+        with st.form("listen_answers"):
+            answers = []
+            for i, q in enumerate(quiz["questions"]):
+                st.markdown(f"**{i + 1}. {q['question']}**")
+                answers.append(st.radio("Select an answer", q["options"], index=None, key=f"listen_{i}", label_visibility="collapsed"))
+            submitted = st.form_submit_button("Submit answers", type="primary")
+        if submitted:
+            if any(a is None for a in answers):
+                st.warning("Please answer all five questions.")
+            else:
+                qs = quiz["questions"]
+                score = sum(a == q["options"][q["correct_index"]] for a, q in zip(answers, qs))
+                result = {"score": score, "max_score": 5, "percentage": score * 20,
+                    "details": [{"your_answer": a, "correct_answer": q["options"][q["correct_index"]],
+                    "explanation": q["explanation"], "correct": a == q["options"][q["correct_index"]]}
+                    for a, q in zip(answers, qs)]}
+                st.session_state["listen_result"] = result
+                try:
+                    client.table("exercise_attempts").insert({"user_id": str(user.id),
+                        "submitted_answer": {"answers": answers}, "objective_score": score,
+                        "max_score": 5, "feedback": result}).execute()
+                    client.table("skill_scores").insert({"user_id": str(user.id), "skill": "listening",
+                        "score": score * 20, "score_type": "practice_percentage"}).execute()
+                    st.success("Your result was saved.")
+                except Exception as exc:
+                    st.error(f"Score calculated, but saving failed: {type(exc).__name__}: {exc}")
+    result = st.session_state.get("listen_result")
+    if result:
+        st.metric("Listening result", f"{result['score']}/5", f"{result['percentage']}%")
+        for i, detail in enumerate(result["details"], 1):
+            with st.expander(f"Question {i} — {'Correct' if detail['correct'] else 'Review'}"):
+                st.write(f"Your answer: {detail['your_answer']}")
+                st.write(f"Correct answer: {detail['correct_answer']}")
+                st.write(detail["explanation"])
+        with st.expander("Show audio transcript"):
+            st.write(st.session_state.get("listen_transcript", ""))
+
+
+def _render_speaking(client, user, settings):
+    st.subheader("🎙️ IELTS Speaking Practice")
+    part = st.selectbox("Speaking part", [1, 2, 3], format_func=lambda n: {
+        1: "Part 1 — Interview", 2: "Part 2 — Long turn", 3: "Part 3 — Discussion"}[n])
+    prompts = {
+        1: ["Do you work or are you a student?", "How do you usually spend your weekends?"],
+        2: ["Describe a skill you would like to learn. Say what it is, why you want it, how you would learn it, and how it could help you."],
+        3: ["How has technology changed the way people learn?", "Should universities focus more on practical skills or theory?"]
+    }
+    prompt = st.selectbox("Practice question", prompts[part], key=f"speaking_prompt_{part}")
+    if part == 2:
+        st.info("Take up to one minute to prepare, then speak for one to two minutes.")
+    recording = st.audio_input("Record your answer")
+    if recording:
+        st.audio(recording)
+        if st.button("Transcribe and review answer", type="primary"):
+            with st.spinner("Transcribing and reviewing your response..."):
+                try:
+                    transcript = transcribe_audio(settings.groq_api_key, settings.groq_stt_model,
+                        recording.getvalue(), "speaking_answer.wav", recording.type or "audio/wav")
+                    feedback = review_speaking_transcript(settings.groq_api_key, settings.groq_model, prompt, transcript, part)
+                    st.session_state["speaking_transcript"] = transcript
+                    st.session_state["speaking_feedback"] = feedback
+                    st.session_state["speaking_prompt_saved"] = prompt
+                    try:
+                        client.table("speaking_sessions").insert({"user_id": str(user.id), "part": part,
+                            "prompt": prompt, "transcript": transcript, "feedback": feedback,
+                            "audio_metrics": {"transcript_based_feedback": True, "pronunciation_assessed": False}}).execute()
+                        st.session_state["speaking_saved"] = True
+                    except Exception as exc:
+                        st.error(f"Feedback ready, but saving failed: {type(exc).__name__}: {exc}")
+                except Exception as exc:
+                    st.error(f"Speaking review failed: {type(exc).__name__}: {exc}")
+    feedback = st.session_state.get("speaking_feedback")
+    if feedback:
+        st.markdown(f"**Question:** {st.session_state.get('speaking_prompt_saved', '')}")
+        st.markdown("#### Your transcript")
+        st.write(st.session_state.get("speaking_transcript", ""))
+        if st.session_state.get("speaking_saved"):
+            st.success("Your speaking session was saved.")
+        for label, key in [("Relevance", "response_relevance"), ("Fluency and coherence", "fluency_coherence"),
+            ("Vocabulary", "lexical_resource"), ("Grammar", "grammar_range_accuracy"),
+            ("Pronunciation limitation", "pronunciation_note")]:
+            with st.expander(label):
+                st.write(feedback.get(key, ""))
+        st.markdown("**Strengths**")
+        for item in feedback.get("strengths", []):
+            st.markdown(f"- {item}")
+        st.markdown("**Areas to improve**")
+        for item in feedback.get("improvements", []):
+            st.markdown(f"- {item}")
+        st.markdown("#### Improved sample answer")
+        st.write(feedback.get("sample_upgrade", ""))
+        st.caption("Feedback is based on the transcript, not an official IELTS score. Pronunciation cannot be reliably assessed from text.")
+
 
 
 def render_learning_center(client, user, settings, profile) -> None:
@@ -164,6 +280,14 @@ def render_dashboard(client, user, settings) -> None:
         st.caption("Your study plan is saved to your personal learning history.")
 
     render_learning_center(client, user, settings, profile)
+
+    st.divider()
+    st.header("🎧 Listening & Speaking Labs")
+    listening_tab, speaking_tab = st.tabs(["Listening practice", "Speaking practice"])
+    with listening_tab:
+        _render_listening(client, user, settings)
+    with speaking_tab:
+        _render_speaking(client, user, settings)
 
     st.divider()
     st.subheader("🤖 AI model connection")
