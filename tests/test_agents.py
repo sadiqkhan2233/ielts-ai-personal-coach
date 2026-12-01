@@ -46,7 +46,7 @@ def sample_result(minutes=60):
 
 
 def test_parse_result_accepts_json_code_fence():
-    parsed = _parse_result('json\n{"ok": true}')
+    parsed = _parse_result('```json\n{"ok": true}\n```')
     assert parsed == {"ok": True}
 
 
