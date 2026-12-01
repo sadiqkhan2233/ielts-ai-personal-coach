@@ -18,7 +18,7 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 - Uses the existing Supabase schema; no additional SQL migration is required
 - CrewAI multi-agent studio: diagnostic analyst, learning planner, skill coach, adaptive strategist and progress evaluator
 - CrewAI agents receive only bounded summaries of the signed-in learner's own saved records; Supabase credentials and database tools are never exposed to agents
-- Multi-agent plans are saved in the existing learner-owned `learning_activities` table
+- Multi-agent plans are saved in the existing learner-owned `learning_activities` table\n- Vocabulary Builder: AI-generated academic word packs, English definitions, example sentences, Urdu explanations, manual entry and private saved vocabulary\n- Spaced repetition: Again/Hard/Good/Easy review buttons schedule the next revision and persist intervals in Supabase\n- Learning analytics: saved objective practice scores, four-skill summaries, study minutes, activity completion, recurring language issues, vocabulary revision and mock-test history\n- Full Academic mock centre: original generated Listening and Reading sections, essay and speaking prompts, objective scoring, transcript-based Speaking feedback, four-criterion Writing feedback and a saved final report\n- Phase 7 uses existing Supabase tables and row-level security; no new SQL migration or API secret is required
 
 ## Repository structure
 
@@ -42,7 +42,7 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 ├── supabase/migrations/001_initial_schema.sql
 ├── tests/test_config.py
 ├── tests/test_academic.py
-└── tests/test_agents.py
+├── tests/test_agents.py\n└── tests/test_phase7.py
 ```
 
 ## CrewAI deployment requirement
