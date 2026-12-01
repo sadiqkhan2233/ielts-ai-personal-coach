@@ -1,5 +1,5 @@
 """Centralized application configuration."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from typing import Optional
 import streamlit as st
@@ -17,8 +17,8 @@ def _read_secret(name: str) -> Optional[str]:
 @dataclass(frozen=True)
 class Settings:
     supabase_url: Optional[str]
-    supabase_anon_key: Optional[str]
-    groq_api_key: Optional[str]
+    supabase_anon_key: Optional[str] = field(repr=False)
+    groq_api_key: Optional[str] = field(repr=False)
     groq_model: str
     groq_stt_model: str
     target_band: float = 7.0
