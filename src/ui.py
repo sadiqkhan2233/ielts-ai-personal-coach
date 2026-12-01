@@ -9,7 +9,7 @@ from src.agents import (
     crewai_runtime_status, collect_learner_context, run_learning_crew,
     save_learning_crew_result, get_latest_learning_crew_result,
 )
-from src.speech import (
+from src.phase7 import (\n    generate_vocabulary_pack, get_vocabulary, save_vocabulary, review_vocabulary,\n    get_learning_analytics, build_full_mock_test, create_mock_record,\n    complete_mock_record, get_latest_in_progress_mock, get_mock_history,\n)\nfrom src.speech import (
     transcribe_audio, generate_listening_quiz, review_speaking_transcript,
     generate_listening_exercise, synthesize_listening_audio,
 )
@@ -562,6 +562,324 @@ def render_agent_studio(client, user, settings, profile) -> None:
         st.write(result.get("progress_summary", ""))
         st.info(result.get("next_review_recommendation", ""))
         st.caption(result.get("disclaimer", "AI-generated practice guidance, not an official IELTS score."))
+
+
+
+
+def render_vocabulary_lab(client, user, settings, profile):
+    st.divider()
+    st.header("📒 Vocabulary Builder & Spaced Repetition")
+    st.write("Build academic vocabulary, save useful words and revise them on a spaced schedule.")
+    language = profile.get("preferred_explanation_language") or "Urdu"
+    topic = st.selectbox("Vocabulary topic", [
+        "General Academic", "Education", "Accounting and Finance", "Technology",
+        "Environment", "Health and Society", "Research and Science"
+    ], key="vocab_topic")
+    if st.button("Generate 8 academic words", type="primary", disabled=not settings.groq_ready):
+        with st.spinner("Preparing useful academic vocabulary with examples and Urdu explanations..."):
+            try:
+                pack = generate_vocabulary_pack(settings.groq_api_key, settings.groq_model, topic, language, 8)
+                st.session_state["phase7_vocab_pack"] = pack
+            except Exception as exc:
+                st.error(f"Vocabulary generation failed: {type(exc).__name__}: {exc}")
+    pack = st.session_state.get("phase7_vocab_pack", [])
+    if pack:
+        st.markdown("**Generated vocabulary pack**")
+        for i, item in enumerate(pack):
+            with st.expander(f"{item['word']} — {item['meaning']}", expanded=i == 0):
+                st.write(f"**Example:** {item['example_sentence']}")
+                st.write(f"**اردو:** {item['urdu_explanation']}")
+                if st.button("Save this word", key=f"save_vocab_{i}"):
+                    try:
+                        save_vocabulary(client, str(user.id), **item)
+                        st.success(f"{item['word']} saved to your vocabulary bank.")
+                    except Exception as exc:
+                        st.error(f"Could not save word: {type(exc).__name__}: {exc}")
+    with st.expander("Add a word manually"):
+        with st.form("manual_vocabulary_form"):
+            word = st.text_input("Word or phrase")
+            meaning = st.text_input("English meaning")
+            example = st.text_area("Example sentence")
+            urdu = st.text_input("Urdu explanation")
+            submitted = st.form_submit_button("Save vocabulary")
+        if submitted:
+            try:
+                save_vocabulary(client, str(user.id), word, meaning, example, urdu)
+                st.success("Vocabulary saved.")
+            except Exception as exc:
+                st.error(f"Could not save vocabulary: {type(exc).__name__}: {exc}")
+
+    try:
+        due = get_vocabulary(client, str(user.id), due_only=True, limit=100)
+        all_words = get_vocabulary(client, str(user.id), limit=200)
+    except Exception as exc:
+        due, all_words = [], []
+        st.error(f"Could not load vocabulary: {type(exc).__name__}: {exc}")
+    st.divider()
+    st.subheader(f"Daily revision · {len(due)} due")
+    if due:
+        for item in due[:20]:
+            with st.container(border=True):
+                st.markdown(f"### {item['word']}")
+                st.write(item.get("meaning", ""))
+                if item.get("example_sentence"):
+                    st.caption(item["example_sentence"])
+                if item.get("urdu_explanation"):
+                    st.write(f"اردو: {item['urdu_explanation']}")
+                st.caption(f"Current interval: {item.get('review_interval_days', 1)} day(s)")
+                cols = st.columns(4)
+                for col, rating in zip(cols, ["Again", "Hard", "Good", "Easy"]):
+                    if col.button(rating, key=f"review_{item['id']}_{rating}", use_container_width=True):
+                        try:
+                            review_vocabulary(client, str(user.id), item["id"], rating,
+                                              item.get("review_interval_days") or 1)
+                            st.success(f"Next review scheduled using '{rating}'.")
+                            st.rerun()
+                        except Exception as exc:
+                            st.error(f"Review update failed: {type(exc).__name__}: {exc}")
+    else:
+        st.success("No vocabulary is due right now. Add words or return when your next revision is due.")
+    with st.expander(f"Your saved vocabulary ({len(all_words)} words)"):
+        for item in all_words:
+            st.markdown(f"**{item['word']}** — {item.get('meaning', '')}")
+            st.caption(f"Next review: {item.get('next_review_at') or 'Due now'}")
+
+
+def render_learning_analytics(client, user):
+    st.divider()
+    st.header("📊 Your Learning Analytics")
+    st.write("Progress is calculated from your saved practice records. Missing scores are shown as unavailable, not zero.")
+    try:
+        data = get_learning_analytics(client, str(user.id))
+    except Exception as exc:
+        st.error(f"Analytics could not be loaded: {type(exc).__name__}: {exc}")
+        return
+    cols = st.columns(4)
+    cols[0].metric("Vocabulary", data["vocabulary_total"])
+    cols[1].metric("Due for revision", data["vocabulary_due"])
+    cols[2].metric("Study minutes logged", data["completed_minutes"])
+    cols[3].metric("Mock tests completed", data["mock_tests_completed"])
+    labels = {"listening": "Listening", "reading": "Reading", "writing": "Writing", "speaking": "Speaking"}
+    chart_rows = []
+    for skill, result in data["skills"].items():
+        if result["latest_score"] is not None:
+            chart_rows.append({"Skill": labels[skill], "Latest practice score (%)": result["latest_score"]})
+    if chart_rows:
+        st.subheader("Latest objective practice scores")
+        st.bar_chart(chart_rows, x="Skill", y="Latest practice score (%)")
+    else:
+        st.info("No numeric practice scores have been saved yet. Complete Listening or Reading exercises to start your chart.")
+    cols = st.columns(4)
+    for col, (skill, result) in zip(cols, data["skills"].items()):
+        latest = result["latest_score"]
+        col.metric(labels[skill], f"{latest:.1f}%" if latest is not None else "Not assessed",
+                   f"{result['attempts']} saved score(s)")
+    st.subheader("Study activity")
+    st.write(f"Completed activities: **{data['activities_completed']} / {data['activities_total']}**")
+    st.write(f"Completed study time: **{data['completed_minutes']} minutes** · Allocated: **{data['allocated_minutes']} minutes**")
+    if data["error_categories"]:
+        st.subheader("Recurring language issues")
+        st.dataframe([{"Error category": key, "Recorded recurrence count": value}
+                      for key, value in data["error_categories"]], use_container_width=True, hide_index=True)
+    if data["mock_history"]:
+        st.subheader("Recent completed mock tests")
+        for item in data["mock_history"]:
+            results = item.get("results") or {}
+            st.caption(f"{item.get('completed_at') or item.get('created_at')} · {results.get('objective_percentage', '—')}% objective score")
+
+
+def _score_mock_questions(questions, answers):
+    if not isinstance(answers, list) or len(answers) != len(questions) or any(x is None for x in answers):
+        raise ValueError("Please answer every question before submitting this section.")
+    details = []
+    score = 0
+    for question, answer in zip(questions, answers):
+        correct = question["options"][question["correct_index"]]
+        matched = answer == correct
+        score += int(matched)
+        details.append({"question": question["question"], "your_answer": answer,
+                        "correct_answer": correct, "correct": matched,
+                        "explanation": question.get("explanation", "")})
+    return {"score": score, "max_score": len(questions), "percentage": round(score / len(questions) * 100),
+            "details": details}
+
+
+def render_mock_test_centre(client, user, settings, profile):
+    st.divider()
+    st.header("🧪 IELTS Academic Mock Test Centre")
+    st.write("An original four-skill practice simulation. Objective sections are automatically scored; Writing and Speaking receive AI formative feedback.")
+    st.warning("This is a practice simulation, not an official IELTS test. Time limits are recommended guidance; this version does not enforce a live countdown.")
+    uid = str(user.id)
+    try:
+        active = get_latest_in_progress_mock(client, uid)
+    except Exception as exc:
+        st.error(f"Could not load your active mock: {type(exc).__name__}: {exc}")
+        return
+    if active:
+        test_id = active["id"]
+        test = (active.get("results") or {}).get("test") or {}
+        st.info(f"An unfinished mock test is available (started {active.get('started_at', '')}). Continue below.")
+    else:
+        test_id = None
+        test = None
+    if not active and st.button("Generate and start a full Academic mock test", type="primary",
+                                disabled=not settings.groq_ready, use_container_width=True):
+        with st.spinner("Generating original Listening and Reading papers..."):
+            try:
+                test = build_full_mock_test(settings.groq_api_key, settings.groq_model)
+                active = create_mock_record(client, uid, test)
+                st.session_state["phase7_active_mock_id"] = active["id"]
+                st.success("Your full mock test is ready and saved.")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Could not generate mock test: {type(exc).__name__}: {exc}")
+    if not active:
+        try:
+            history = get_mock_history(client, uid, 10)
+            if history:
+                st.caption(f"Your mock-test history: {len(history)} saved test(s), including unfinished tests.")
+        except Exception:
+            pass
+        return
+
+    test_id = active["id"]
+    test = (active.get("results") or {}).get("test") or test or {}
+    listening = test.get("listening", {})
+    reading = test.get("reading", {})
+    if not listening or not reading:
+        st.error("The saved mock test is incomplete. Start a new mock after resolving this record.")
+        return
+    st.caption("Recommended section timings: Listening 15 min · Reading 20 min · Writing 40 min · Speaking 3 min.")
+    st.subheader("Section 1 — Listening")
+    st.write(f"**{listening.get('title', 'Listening')}**")
+    audio_key = f"mock_audio_{test_id}"
+    if audio_key not in st.session_state:
+        try:
+            st.session_state[audio_key] = synthesize_listening_audio(listening["script"])
+        except Exception as exc:
+            st.warning(f"Audio could not be prepared. You can retry by refreshing: {type(exc).__name__}.")
+    if st.session_state.get(audio_key):
+        st.audio(st.session_state[audio_key], format="audio/mp3")
+    st.caption("The listening transcript and answer key remain hidden until the test is completed.")
+    with st.form(f"mock_listening_form_{test_id}"):
+        l_answers = []
+        for i, q in enumerate(listening["questions"]):
+            st.markdown(f"**{i+1}. {q['question']}**")
+            l_answers.append(st.radio("Select one answer", q["options"], index=None,
+                                      key=f"mock_l_{test_id}_{i}", label_visibility="collapsed"))
+        l_submit = st.form_submit_button("Submit Listening section")
+    if l_submit:
+        try:
+            st.session_state[f"mock_l_result_{test_id}"] = _score_mock_questions(listening["questions"], l_answers)
+            st.success("Listening answers recorded for this mock.")
+        except Exception as exc:
+            st.error(str(exc))
+
+    st.divider()
+    st.subheader("Section 2 — Academic Reading")
+    st.markdown(f"**{reading.get('title', 'Reading passage')}**")
+    with st.expander("Open reading passage", expanded=True):
+        st.write(reading.get("passage", ""))
+    with st.form(f"mock_reading_form_{test_id}"):
+        r_answers = []
+        for i, q in enumerate(reading["questions"]):
+            st.markdown(f"**{i+1}. {q['question']}**")
+            r_answers.append(st.radio("Select one answer", q["options"], index=None,
+                                      key=f"mock_r_{test_id}_{i}", label_visibility="collapsed"))
+        r_submit = st.form_submit_button("Submit Reading section")
+    if r_submit:
+        try:
+            st.session_state[f"mock_r_result_{test_id}"] = _score_mock_questions(reading["questions"], r_answers)
+            st.success("Reading answers recorded for this mock.")
+        except Exception as exc:
+            st.error(str(exc))
+
+    st.divider()
+    st.subheader("Section 3 — Academic Writing")
+    writing = test.get("writing", {})
+    st.write(writing.get("prompt", ""))
+    st.caption("Recommended time: 40 minutes · Minimum: 250 words. Use a separate timer if you want strict exam conditions.")
+    with st.form(f"mock_writing_form_{test_id}"):
+        writing_text = st.text_area("Your Task 2 essay", height=260, key=f"mock_w_text_{test_id}")
+        writing_submit = st.form_submit_button("Submit Writing section for AI review")
+    if writing_submit:
+        if len(writing_text.split()) < 30:
+            st.warning("Write at least 30 words so the tutor can review your response.")
+        elif not settings.groq_ready:
+            st.error("Groq is not configured.")
+        else:
+            with st.spinner("Reviewing your essay against the four IELTS criteria..."):
+                try:
+                    from src.academic import review_academic_writing
+                    feedback = review_academic_writing(settings.groq_api_key, settings.groq_model,
+                        "task_2", writing.get("prompt", ""), writing_text,
+                        profile.get("preferred_explanation_language") or "English")
+                    st.session_state[f"mock_w_result_{test_id}"] = {
+                        "word_count": len(writing_text.split()), "feedback": feedback}
+                    st.success("Writing feedback saved for this mock session.")
+                except Exception as exc:
+                    st.error(f"Writing review failed: {type(exc).__name__}: {exc}")
+    if st.session_state.get(f"mock_w_result_{test_id}"):
+        wr = st.session_state[f"mock_w_result_{test_id}"]
+        st.write(wr["feedback"].get("overall_guidance", ""))
+        st.caption(f"{wr['word_count']} words · AI feedback is formative, not an official score.")
+
+    st.divider()
+    st.subheader("Section 4 — Speaking")
+    speaking = test.get("speaking", {})
+    st.write(speaking.get("prompt", ""))
+    st.caption("Recommended time: 1 minute preparation and 1–2 minutes speaking.")
+    recording = st.audio_input("Record your mock Speaking answer", key=f"mock_s_audio_{test_id}")
+    if recording and st.button("Transcribe and review mock Speaking", key=f"mock_s_submit_{test_id}"):
+        with st.spinner("Transcribing and reviewing your spoken response..."):
+            try:
+                transcript = transcribe_audio(settings.groq_api_key, settings.groq_stt_model,
+                    recording.getvalue(), "mock_speaking.wav", recording.type or "audio/wav")
+                feedback = review_speaking_transcript(settings.groq_api_key, settings.groq_model,
+                    speaking.get("prompt", ""), transcript, 2)
+                st.session_state[f"mock_s_result_{test_id}"] = {"transcript": transcript, "feedback": feedback}
+                st.success("Speaking feedback saved for this mock session.")
+            except Exception as exc:
+                st.error(f"Speaking review failed: {type(exc).__name__}: {exc}")
+    sr = st.session_state.get(f"mock_s_result_{test_id}")
+    if sr:
+        st.markdown("**Transcript**")
+        st.write(sr["transcript"])
+        st.write(sr["feedback"].get("sample_upgrade", ""))
+
+    st.divider()
+    l_result = st.session_state.get(f"mock_l_result_{test_id}")
+    r_result = st.session_state.get(f"mock_r_result_{test_id}")
+    w_result = st.session_state.get(f"mock_w_result_{test_id}")
+    s_result = st.session_state.get(f"mock_s_result_{test_id}")
+    complete = all([l_result, r_result, w_result, s_result])
+    if complete:
+        objective = round((l_result["percentage"] + r_result["percentage"]) / 2, 1)
+        if st.button("Complete mock test and save final report", type="primary", key=f"mock_finish_{test_id}"):
+            final = {
+                "objective_percentage": objective,
+                "listening": l_result, "reading": r_result,
+                "writing": w_result, "speaking": s_result,
+                "disclaimer": "Practice-only results. Objective percentage is not an IELTS band score; AI Writing/Speaking feedback is not an official examiner assessment.",
+            }
+            try:
+                complete_mock_record(client, uid, test_id, final)
+                for skill, result in [("listening", l_result), ("reading", r_result)]:
+                    client.table("skill_scores").insert({
+                        "user_id": uid, "skill": skill, "score": result["percentage"],
+                        "score_type": "mock_practice_percentage",
+                    }).execute()
+                st.success("Your completed four-skill mock and final report have been saved.")
+                st.session_state[f"mock_completed_{test_id}"] = final
+            except Exception as exc:
+                st.error(f"Mock report could not be saved: {type(exc).__name__}: {exc}")
+    elif any([l_result, r_result, w_result, s_result]):
+        st.info("Your submitted sections are retained in this browser session. Complete all four sections to save the final mock report.")
+    finished = st.session_state.get(f"mock_completed_{test_id}")
+    if finished:
+        st.metric("Objective section average", f"{finished['objective_percentage']}%")
+        st.write("Listening and Reading are automatically scored. Writing and Speaking are reported through qualitative AI feedback only.")
+        st.caption(finished["disclaimer"])
 
 
 def render_dashboard(client, user, settings) -> None:
