@@ -50,14 +50,19 @@ def save_vocabulary(client: Any, user_id: str, word: str, meaning: str,
     return response.data[0]
 
 
-def review_vocabulary(client: Any, user_id: str, item_id: str,
-                      rating: str, current_interval: int) -> dict:
-    intervals = {"Again": 1, "Hard": max(1, int(current_interval)),
-                 "Good": min(60, max(2, int(current_interval) * 2)),
-                 "Easy": min(90, max(4, round(int(current_interval) * 2.5)))}
+def calculate_review_interval(rating: str, current_interval: int) -> int:
+    current = max(1, int(current_interval))
+    intervals = {"Again": 1, "Hard": current,
+                 "Good": min(60, max(2, current * 2)),
+                 "Easy": min(90, max(4, round(current * 2.5)))}
     if rating not in intervals:
         raise ValueError("Choose Again, Hard, Good or Easy.")
-    interval = intervals[rating]
+    return intervals[rating]
+
+
+def review_vocabulary(client: Any, user_id: str, item_id: str,
+                      rating: str, current_interval: int) -> dict:
+    interval = calculate_review_interval(rating, current_interval)
     next_review = (_now() + timedelta(days=interval)).isoformat()
     response = (client.table("vocabulary_bank")
                 .update({"review_interval_days": interval, "next_review_at": next_review})
@@ -65,7 +70,6 @@ def review_vocabulary(client: Any, user_id: str, item_id: str,
     if not response.data:
         raise RuntimeError("The review schedule could not be updated.")
     return response.data[0]
-
 
 def get_learning_analytics(client: Any, user_id: str) -> dict:
     scores = _rows(client, "skill_scores",
