@@ -787,7 +787,7 @@ def render_mock_test_centre(client, user, settings, profile):
     st.divider()
     st.header("🧪 IELTS Academic Mock Test Centre")
     st.write("An original four-skill practice simulation. Objective sections are automatically scored; Writing and Speaking receive AI formative feedback.")
-    st.warning("This is a practice simulation, not an official IELTS test. Time limits are recommended guidance; this version does not enforce a live countdown.")
+    st.warning("This is a practice simulation, not an official IELTS test. Section timers are scaled practice limits, not official IELTS exam timings.")
     uid = str(user.id)
     try:
         active = get_latest_in_progress_mock(client, uid)
@@ -892,7 +892,7 @@ def render_mock_test_centre(client, user, settings, profile):
     _render_mock_section_timer(client, uid, test_id, test, "writing", "Writing", 40)
     writing = test.get("writing", {})
     st.write(writing.get("prompt", ""))
-    st.caption("Recommended time: 40 minutes · Minimum: 250 words. Use a separate timer if you want strict exam conditions.")
+    st.caption("Scaled practice time: 40 minutes · Minimum: 250 words.")
     with st.form(f"mock_writing_form_{test_id}"):
         writing_text = st.text_area("Your Task 2 essay", height=260, key=f"mock_w_text_{test_id}")
         writing_submit = st.form_submit_button("Submit Writing section for AI review")
@@ -926,7 +926,7 @@ def render_mock_test_centre(client, user, settings, profile):
     _render_mock_section_timer(client, uid, test_id, test, "speaking", "Speaking", 3)
     speaking = test.get("speaking", {})
     st.write(speaking.get("prompt", ""))
-    st.caption("Recommended time: 1 minute preparation and 1–2 minutes speaking.")
+    st.caption("Scaled practice time: 3 minutes, including preparation and response.")
     recording = st.audio_input("Record your mock Speaking answer", key=f"mock_s_audio_{test_id}")
     if recording and st.button("Transcribe and review mock Speaking", key=f"mock_s_submit_{test_id}"):
         if _mock_section_expired(test_id, "speaking"):
