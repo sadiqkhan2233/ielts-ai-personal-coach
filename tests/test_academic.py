@@ -69,6 +69,7 @@ def test_normalise_rejects_too_few_distinct_options():
         _normalise_reading_questions([question] * 8)
 
 
+
 def test_normalise_rejects_duplicate_options_even_when_raw_list_has_four():
     question = {
         "question": "Which option is supported?",
