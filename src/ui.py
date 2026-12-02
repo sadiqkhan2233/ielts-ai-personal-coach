@@ -15,7 +15,7 @@ from src.phase7 import (
     get_learning_analytics, build_full_mock_test, create_mock_record,
     complete_mock_record, save_mock_progress, get_latest_in_progress_mock, get_mock_history,
 )
-from src.speech import (
+from src.phase10 import get_personalised_readiness, get_personalised_weekly_report\n\nfrom src.speech import (
     transcribe_audio, generate_listening_quiz, review_speaking_transcript,
     generate_listening_exercise, synthesize_listening_audio,
 )
@@ -661,6 +661,55 @@ def render_learning_analytics(client, user):
     except Exception as exc:
         st.error(f"Analytics could not be loaded: {type(exc).__name__}: {exc}")
         return
+
+    # Phase 10: evidence-based readiness and weekly report.
+    profile = fetch_profile(client, str(user.id)) or {}
+    target = float(profile.get("target_band") or 7.0)
+    st.subheader("🎯 Personalised exam-readiness")
+    try:
+        readiness = get_personalised_readiness(client, str(user.id), target)
+        r1, r2, r3 = st.columns(3)
+        r1.metric("Your target band", f"{readiness['target_band']:.1f}")
+        r2.metric("Recent skill coverage", f"{readiness['covered_skills']}/4")
+        r3.metric("Evidence coverage", f"{readiness['coverage_percentage']}%")
+        st.info(f"**{readiness['status']}** — {readiness['guidance']}")
+        readiness_cols = st.columns(2)
+        labels = {"listening": "Listening", "reading": "Reading",
+                  "writing": "Writing", "speaking": "Speaking"}
+        for index, skill in enumerate(("listening", "reading", "writing", "speaking")):
+            item = readiness["skills"][skill]
+            with readiness_cols[index % 2]:
+                st.markdown(f"**{labels[skill]}** · {item['evidence_status']}")
+                st.caption(
+                    f"{item['recent_practice_count']} record(s) in the last 30 days · "
+                    f"Last practice: {item['last_practised'] or 'Not recorded'}"
+                )
+        st.caption(readiness["disclaimer"])
+    except Exception as exc:
+        st.warning(f"Readiness summary is temporarily unavailable: {type(exc).__name__}: {exc}")
+
+    st.subheader("📅 Your weekly progress report")
+    try:
+        weekly = get_personalised_weekly_report(client, str(user.id))
+        wcols = st.columns(4)
+        wcols[0].metric("Study minutes logged", weekly["study_minutes_logged"])
+        wcols[1].metric("Completed activities", weekly["completed_activities"])
+        wcols[2].metric("Writing submissions", weekly["writing_submissions"])
+        wcols[3].metric("Speaking sessions", weekly["speaking_sessions"])
+        st.caption(
+            f"Report window: {weekly['week_start']} to {weekly['week_end']} · "
+            f"{weekly['practice_scores_saved']} saved skill score(s) · "
+            f"{weekly['completed_mock_tests']} completed mock test(s)"
+        )
+        st.write("**Practice records by skill**")
+        st.dataframe(
+            [{"Skill": skill.title(), "Saved records": count}
+             for skill, count in weekly["skill_practice_records"].items()],
+            use_container_width=True, hide_index=True
+        )
+    except Exception as exc:
+        st.warning(f"Weekly report is temporarily unavailable: {type(exc).__name__}: {exc}")
+
     cols = st.columns(4)
     cols[0].metric("Vocabulary", data["vocabulary_total"])
     cols[1].metric("Due for revision", data["vocabulary_due"])
