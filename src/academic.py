@@ -91,6 +91,43 @@ def _normalise_reading_questions(questions):
     return cleaned
 
 
+def _repair_reading_question(client, model, passage, raw_question, number):
+    """Regenerate only one malformed question, grounded in the existing passage."""
+    question_type = str(raw_question.get("type") or "multiple_choice")
+    expected_count = 3 if question_type == "true_false_not_given" else 4
+    prompt = f"""
+The following IELTS Academic Reading question has invalid or duplicated answer choices.
+Keep the same passage and test the same reading skill, but write a fresh replacement
+question with exactly {expected_count} genuinely distinct answer choices.
+Question number: {number}
+Question type: {question_type}
+Original question: {raw_question.get("question", "")}
+Original options: {json.dumps(raw_question.get("options", raw_question.get("choices", [])), ensure_ascii=False)}
+Passage:
+{passage}
+
+Return one JSON object with keys: type, question, options, correct_index, explanation.
+Use a zero-based integer correct_index. Every option must be distinct, plausible,
+and supported or contradicted by the passage as appropriate.
+For TRUE/FALSE/NOT GIVEN, options must be exactly ["TRUE", "FALSE", "NOT GIVEN"].
+Do not repeat the original defective options.
+"""
+    response = client.chat.completions.create(
+        model=model,
+        messages=[
+            {"role": "system", "content": "You repair one IELTS Academic Reading question. Return valid JSON only. Use only the supplied passage."},
+            {"role": "user", "content": prompt},
+        ],
+        response_format={"type": "json_object"},
+        max_completion_tokens=1200,
+        reasoning_effort="low",
+    )
+    repaired = _parse(response.choices[0].message.content)
+    # Validate the replacement independently before inserting it.
+    _normalise_reading_questions([repaired] * 8)
+    return repaired
+
+
 def generate_reading_practice(api_key, model, difficulty="Intermediate", topic="Science and technology"):
     """Generate an exercise and retry once if the model returns invalid questions."""
     client = _client(api_key)
@@ -150,14 +187,30 @@ IMPORTANT:
             passage, questions = data.get("passage"), data.get("questions")
             if not isinstance(passage, str) or len(passage.split()) < 250:
                 raise ValueError("The generated reading passage was incomplete.")
-            questions = _normalise_reading_questions(questions)
+            try:
+                questions = _normalise_reading_questions(questions)
+            except ValueError as validation_error:
+                # Repair just the defective question instead of regenerating a
+                # whole passage and hoping the model fixes the same question.
+                import re
+                match = re.search(r"Reading question (\d+) has fewer than three distinct answer options", str(validation_error))
+                if not match or not isinstance(data.get("questions"), list):
+                    raise
+                question_number = int(match.group(1))
+                raw_questions = data["questions"]
+                if not 1 <= question_number <= len(raw_questions):
+                    raise
+                raw_questions[question_number - 1] = _repair_reading_question(
+                    client, model, passage, raw_questions[question_number - 1], question_number
+                )
+                questions = _normalise_reading_questions(raw_questions)
             return {"title": str(data.get("title") or "Academic Reading"),
                     "topic": str(data.get("topic") or topic), "passage": passage, "questions": questions}
         except ValueError as exc:
             last_error = str(exc)
             if attempt == 1:
                 raise ValueError(
-                    "The AI generated an incomplete reading exercise twice. "
+                    "The AI could not produce a valid reading exercise after repairing an incomplete question. "
                     "Please try again; no invalid questions were saved. "
                     f"Last issue: {last_error}"
                 ) from exc
