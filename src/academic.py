@@ -92,11 +92,9 @@ def _normalise_reading_questions(questions):
 
 
 def generate_reading_practice(api_key, model, difficulty="Intermediate", topic="Science and technology"):
-    response = _client(api_key).chat.completions.create(
-        model=model,
-        messages=[
-            {"role": "system", "content": "Create original IELTS Academic reading practice. Never reproduce copyrighted IELTS passages or official test questions. Return valid JSON only. Include a correct answer and a short passage-based explanation for every question."},
-            {"role": "user", "content": f"""
+    """Generate an exercise and retry once if the model returns invalid questions."""
+    client = _client(api_key)
+    user_prompt = f"""
 Create a reading exercise for IELTS Academic.
 Difficulty: {difficulty}. Topic: {topic}.
 Write an informative passage of 450–600 words with a title and 5 paragraphs.
@@ -119,25 +117,51 @@ Return exactly this JSON structure:
   ]
 }}
 IMPORTANT:
-- Every question must have a non-empty question, an options array with 3 or 4 distinct non-empty choices,
-  an integer correct_index starting at ZERO, and a non-empty explanation.
-- correct_index must point to the exact correct option in that question's options array.
+- Every question must have a non-empty question and exactly 3 or 4 distinct non-empty choices.
+- An option is distinct only if its meaning and wording are genuinely different from every other option.
+- Use an integer correct_index starting at ZERO, pointing to the exact correct option.
+- Include a non-empty passage-based explanation for every answer.
 - Do not use fields named answer, correct_answer, or answer_key; use correct_index only.
 - For TRUE/FALSE/NOT GIVEN use exactly ["TRUE", "FALSE", "NOT GIVEN"].
 - Include exactly eight question objects.
 - Ensure every answer is directly supported by the passage and the questions are original.
-"""},
-        ],
-        response_format={"type": "json_object"}, max_completion_tokens=5000,
-        reasoning_effort="low",
-    )
-    data = _parse(response.choices[0].message.content)
-    passage, questions = data.get("passage"), data.get("questions")
-    if not isinstance(passage, str) or len(passage.split()) < 250:
-        raise ValueError("The generated reading passage was incomplete. Please try again.")
-    questions = _normalise_reading_questions(questions)
-    return {"title": str(data.get("title") or "Academic Reading"),
-            "topic": str(data.get("topic") or topic), "passage": passage, "questions": questions}
+"""
+    last_error = None
+    for attempt in range(2):
+        prompt = user_prompt
+        if last_error:
+            prompt += (
+                "\\n\\nREPAIR REQUIRED: Your previous response was rejected because "
+                f"{last_error} Regenerate the complete exercise. Check every question's "
+                "options for at least three distinct choices before returning JSON. "
+                "Do not repeat the defective question or reuse duplicate options."
+            )
+        response = client.chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": "Create original IELTS Academic reading practice. Never reproduce copyrighted IELTS passages or official test questions. Return valid JSON only. Include a correct answer and a short passage-based explanation for every question. Validate all option arrays before responding."},
+                {"role": "user", "content": prompt},
+            ],
+            response_format={"type": "json_object"}, max_completion_tokens=5000,
+            reasoning_effort="low",
+        )
+        try:
+            data = _parse(response.choices[0].message.content)
+            passage, questions = data.get("passage"), data.get("questions")
+            if not isinstance(passage, str) or len(passage.split()) < 250:
+                raise ValueError("The generated reading passage was incomplete.")
+            questions = _normalise_reading_questions(questions)
+            return {"title": str(data.get("title") or "Academic Reading"),
+                    "topic": str(data.get("topic") or topic), "passage": passage, "questions": questions}
+        except ValueError as exc:
+            last_error = str(exc)
+            if attempt == 1:
+                raise ValueError(
+                    "The AI generated an incomplete reading exercise twice. "
+                    "Please try again; no invalid questions were saved. "
+                    f"Last issue: {last_error}"
+                ) from exc
+    raise ValueError("The reading exercise could not be generated. Please try again.")
 
 def review_academic_writing(api_key, model, task_type, prompt, response_text, explanation_language="English"):
     if task_type not in ("task_1", "task_2"):
