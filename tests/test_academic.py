@@ -1,6 +1,6 @@
 """Validation tests for academic practice output."""
 import pytest
-from src.academic import _parse, _normalise_reading_questions
+from src.academic import _parse, _normalise_reading_questions, _repair_reading_question
 
 
 def test_parse_json_object():
@@ -79,3 +79,37 @@ def test_normalise_rejects_duplicate_options_even_when_raw_list_has_four():
     }
     with pytest.raises(ValueError, match="distinct answer options"):
         _normalise_reading_questions([question] * 8)
+
+def test_repair_reading_question_returns_valid_replacement():
+    class FakeCompletions:
+        def create(self, **kwargs):
+            class Message:
+                content = (
+                    '{"type":"multiple_choice","question":"What changed?",'
+                    '"options":["A clear change","A separate change","No change","An opposite change"],'
+                    '"correct_index":0,"explanation":"The passage states the first change."}'
+                )
+            class Choice:
+                message = Message()
+            class Response:
+                choices = [Choice()]
+            return Response()
+
+    class FakeClient:
+        class Chat:
+            completions = FakeCompletions()
+        chat = Chat()
+
+    original = {
+        "type": "multiple_choice",
+        "question": "Which option is supported?",
+        "options": ["Same", "Same", "Other", "Other"],
+        "correct_index": 0,
+    }
+    result = _repair_reading_question(
+        FakeClient(), "test-model", "A passage with evidence.", original, 3
+    )
+    assert result["question"] == "What changed?"
+    assert len(result["options"]) == 4
+    assert result["correct_index"] == 0
+
