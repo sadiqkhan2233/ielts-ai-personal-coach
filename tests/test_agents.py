@@ -74,3 +74,18 @@ def test_validate_learning_result_rejects_invalid_activity_duration():
     result["daily_plan"][0]["duration_minutes"] = 0
     with pytest.raises(ValueError, match="invalid duration"):
         validate_learning_result(result, 60)
+
+
+def test_groq_native_llm_configuration_uses_openai_compatible_endpoint():
+    from src.agents import _build_groq_llm
+
+    class FakeLLM:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    llm = _build_groq_llm(FakeLLM, "openai/gpt-oss-120b", "test-key")
+
+    assert llm.kwargs["model"] == "openai/openai/gpt-oss-120b"
+    assert llm.kwargs["custom_openai"] is True
+    assert llm.kwargs["base_url"] == "https://api.groq.com/openai/v1"
+    assert llm.kwargs["api_key"] == "test-key"
