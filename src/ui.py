@@ -1,5 +1,6 @@
 """Reusable dashboard and navigation components."""
 import streamlit as st
+from datetime import datetime, timedelta, timezone
 import plotly.graph_objects as go
 
 from src.database import fetch_profile
@@ -717,7 +718,7 @@ def _save_mock_section(client, user_id, test_id, test, section, result):
     short = {"listening": "l", "reading": "r", "writing": "w", "speaking": "s"}.get(section, section)
     key = f"mock_{short}_result_{test_id}"
     st.session_state[key] = result
-    progress = {}
+    progress = {"timers": st.session_state.get(f"mock_timers_{test_id}", {})}
     for name in ("l", "r", "w", "s"):
         value = st.session_state.get(f"mock_{name}_result_{test_id}")
         if value:
@@ -725,11 +726,68 @@ def _save_mock_section(client, user_id, test_id, test, section, result):
     save_mock_progress(client, user_id, test_id, test, progress)
 
 
+def _mock_timer_remaining(deadline):
+    if not deadline:
+        return None
+    try:
+        end = datetime.fromisoformat(deadline.replace('Z', '+00:00'))
+        if end.tzinfo is None:
+            end = end.replace(tzinfo=timezone.utc)
+        return max(0, int((end - datetime.now(timezone.utc)).total_seconds()))
+    except (TypeError, ValueError):
+        return None
+
+
+@st.fragment(run_every='1s')
+def _render_mock_countdown(section_label, deadline):
+    remaining = _mock_timer_remaining(deadline)
+    if remaining is None:
+        st.caption('Timer unavailable. Restart this section timer.')
+        return
+    minutes, seconds = divmod(remaining, 60)
+    st.metric(f'{section_label} time remaining', f'{minutes:02d}:{seconds:02d}')
+    if remaining == 0:
+        st.error('Time is up. This timed section is closed.')
+
+
+def _start_mock_timer(client, user_id, test_id, test, section, minutes):
+    timers_key = f'mock_timers_{test_id}'
+    timers = dict(st.session_state.get(timers_key, {}))
+    now = datetime.now(timezone.utc)
+    timers[section] = {'started_at': now.isoformat(), 'deadline': (now + timedelta(minutes=minutes)).isoformat(), 'duration_minutes': minutes}
+    st.session_state[timers_key] = timers
+    progress = {'timers': timers}
+    for short in ('l', 'r', 'w', 's'):
+        result = st.session_state.get(f'mock_{short}_result_{test_id}')
+        if result:
+            progress[short] = result
+    save_mock_progress(client, user_id, test_id, test, progress)
+
+
+def _mock_section_expired(test_id, section):
+    timer = st.session_state.get(f'mock_timers_{test_id}', {}).get(section)
+    return bool(timer and _mock_timer_remaining(timer.get('deadline')) == 0)
+
+
+def _render_mock_section_timer(client, user_id, test_id, test, section, label, minutes):
+    timer = st.session_state.get(f'mock_timers_{test_id}', {}).get(section)
+    if timer and _mock_timer_remaining(timer.get('deadline')) is not None:
+        _render_mock_countdown(label, timer['deadline'])
+        if _mock_timer_remaining(timer['deadline']) == 0:
+            if st.button(f'Restart {label} timer', key=f'mock_restart_{section}_{test_id}'):
+                _start_mock_timer(client, user_id, test_id, test, section, minutes)
+                st.rerun()
+    else:
+        st.caption(f'Timed section · {minutes} minutes')
+        if st.button(f'Start {label} timer', key=f'mock_start_{section}_{test_id}'):
+            _start_mock_timer(client, user_id, test_id, test, section, minutes)
+            st.rerun()
+
 def render_mock_test_centre(client, user, settings, profile):
     st.divider()
     st.header("🧪 IELTS Academic Mock Test Centre")
     st.write("An original four-skill practice simulation. Objective sections are automatically scored; Writing and Speaking receive AI formative feedback.")
-    st.warning("This is a practice simulation, not an official IELTS test. Time limits are recommended guidance; this version does not enforce a live countdown.")
+    st.warning("This is a practice simulation, not an official IELTS test. Section timers are scaled practice limits, not official IELTS exam timings.")
     uid = str(user.id)
     try:
         active = get_latest_in_progress_mock(client, uid)
@@ -770,13 +828,15 @@ def render_mock_test_centre(client, user, settings, profile):
     for short, section in (("l", "listening"), ("r", "reading"), ("w", "writing"), ("s", "speaking")):
         if short in saved_progress:
             st.session_state.setdefault(f"mock_{short}_result_{test_id}", saved_progress[short])
+    st.session_state.setdefault(f"mock_timers_{test_id}", saved_progress.get("timers", {}))
     listening = test.get("listening", {})
     reading = test.get("reading", {})
     if not listening or not reading:
         st.error("The saved mock test is incomplete. Start a new mock after resolving this record.")
         return
-    st.caption("Recommended section timings: Listening 15 min · Reading 20 min · Writing 40 min · Speaking 3 min.")
+    st.info("Timed mode: start each section timer when you are ready. Deadlines are saved with your mock and continue after refresh.")
     st.subheader("Section 1 — Listening")
+    _render_mock_section_timer(client, uid, test_id, test, "listening", "Listening", 15)
     st.write(f"**{listening.get('title', 'Listening')}**")
     audio_key = f"mock_audio_{test_id}"
     if audio_key not in st.session_state:
@@ -795,14 +855,18 @@ def render_mock_test_centre(client, user, settings, profile):
                                       key=f"mock_l_{test_id}_{i}", label_visibility="collapsed"))
         l_submit = st.form_submit_button("Submit Listening section")
     if l_submit:
-        try:
-            _save_mock_section(client, uid, test_id, test, "listening", _score_mock_questions(listening["questions"], l_answers))
-            st.success("Listening answers recorded for this mock.")
-        except Exception as exc:
-            st.error(str(exc))
+        if _mock_section_expired(test_id, "listening"):
+            st.error("Listening time has expired. This section was not submitted.")
+        else:
+            try:
+                _save_mock_section(client, uid, test_id, test, "listening", _score_mock_questions(listening["questions"], l_answers))
+                st.success("Listening answers recorded for this mock.")
+            except Exception as exc:
+                st.error(str(exc))
 
     st.divider()
     st.subheader("Section 2 — Academic Reading")
+    _render_mock_section_timer(client, uid, test_id, test, "reading", "Reading", 20)
     st.markdown(f"**{reading.get('title', 'Reading passage')}**")
     with st.expander("Open reading passage", expanded=True):
         st.write(reading.get("passage", ""))
@@ -814,22 +878,28 @@ def render_mock_test_centre(client, user, settings, profile):
                                       key=f"mock_r_{test_id}_{i}", label_visibility="collapsed"))
         r_submit = st.form_submit_button("Submit Reading section")
     if r_submit:
-        try:
-            _save_mock_section(client, uid, test_id, test, "reading", _score_mock_questions(reading["questions"], r_answers))
-            st.success("Reading answers recorded for this mock.")
-        except Exception as exc:
-            st.error(str(exc))
+        if _mock_section_expired(test_id, "reading"):
+            st.error("Reading time has expired. This section was not submitted.")
+        else:
+            try:
+                _save_mock_section(client, uid, test_id, test, "reading", _score_mock_questions(reading["questions"], r_answers))
+                st.success("Reading answers recorded for this mock.")
+            except Exception as exc:
+                st.error(str(exc))
 
     st.divider()
     st.subheader("Section 3 — Academic Writing")
+    _render_mock_section_timer(client, uid, test_id, test, "writing", "Writing", 40)
     writing = test.get("writing", {})
     st.write(writing.get("prompt", ""))
-    st.caption("Recommended time: 40 minutes · Minimum: 250 words. Use a separate timer if you want strict exam conditions.")
+    st.caption("Scaled practice time: 40 minutes · Minimum: 250 words.")
     with st.form(f"mock_writing_form_{test_id}"):
         writing_text = st.text_area("Your Task 2 essay", height=260, key=f"mock_w_text_{test_id}")
         writing_submit = st.form_submit_button("Submit Writing section for AI review")
     if writing_submit:
-        if len(writing_text.split()) < 30:
+        if _mock_section_expired(test_id, "writing"):
+            st.error("Writing time has expired. This section was not submitted.")
+        elif len(writing_text.split()) < 30:
             st.warning("Write at least 30 words so the tutor can review your response.")
         elif not settings.groq_ready:
             st.error("Groq is not configured.")
@@ -853,21 +923,25 @@ def render_mock_test_centre(client, user, settings, profile):
 
     st.divider()
     st.subheader("Section 4 — Speaking")
+    _render_mock_section_timer(client, uid, test_id, test, "speaking", "Speaking", 3)
     speaking = test.get("speaking", {})
     st.write(speaking.get("prompt", ""))
-    st.caption("Recommended time: 1 minute preparation and 1–2 minutes speaking.")
+    st.caption("Scaled practice time: 3 minutes, including preparation and response.")
     recording = st.audio_input("Record your mock Speaking answer", key=f"mock_s_audio_{test_id}")
     if recording and st.button("Transcribe and review mock Speaking", key=f"mock_s_submit_{test_id}"):
-        with st.spinner("Transcribing and reviewing your spoken response..."):
-            try:
-                transcript = transcribe_audio(settings.groq_api_key, settings.groq_stt_model,
-                    recording.getvalue(), "mock_speaking.wav", recording.type or "audio/wav")
-                feedback = review_speaking_transcript(settings.groq_api_key, settings.groq_model,
-                    speaking.get("prompt", ""), transcript, 2)
-                _save_mock_section(client, uid, test_id, test, "speaking", {"transcript": transcript, "feedback": feedback})
-                st.success("Speaking feedback saved for this mock session.")
-            except Exception as exc:
-                st.error(f"Speaking review failed: {type(exc).__name__}: {exc}")
+        if _mock_section_expired(test_id, "speaking"):
+            st.error("Speaking time has expired. This section was not submitted.")
+        else:
+            with st.spinner("Transcribing and reviewing your spoken response..."):
+                try:
+                    transcript = transcribe_audio(settings.groq_api_key, settings.groq_stt_model,
+                        recording.getvalue(), "mock_speaking.wav", recording.type or "audio/wav")
+                    feedback = review_speaking_transcript(settings.groq_api_key, settings.groq_model,
+                        speaking.get("prompt", ""), transcript, 2)
+                    _save_mock_section(client, uid, test_id, test, "speaking", {"transcript": transcript, "feedback": feedback})
+                    st.success("Speaking feedback saved for this mock session.")
+                except Exception as exc:
+                    st.error(f"Speaking review failed: {type(exc).__name__}: {exc}")
     sr = st.session_state.get(f"mock_s_result_{test_id}")
     if sr:
         st.markdown("**Transcript**")
