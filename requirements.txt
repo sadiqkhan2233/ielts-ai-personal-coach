@@ -2,10 +2,7 @@ streamlit==1.67.0
 supabase==2.13.0
 plotly==5.24.1
 python-dotenv>=1.2.2,<2.0.0
-groq==0.11.0
-# Groq 0.11.0 and some transitive SDK clients still pass the removed `proxies` argument.
-# Keep httpx on the compatible 0.27 line until those SDKs are upgraded together.
-httpx==0.27.2
+groq==1.7.0
 gTTS>=2.5.4,<3.0.0
 # Install CrewAI without its litellm extra: that extra pins an older LiteLLM release.
 crewai>=1.15.47,<1.16.0
