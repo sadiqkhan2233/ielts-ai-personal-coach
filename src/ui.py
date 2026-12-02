@@ -15,7 +15,8 @@ from src.phase7 import (
     get_learning_analytics, build_full_mock_test, create_mock_record,
     complete_mock_record, save_mock_progress, get_latest_in_progress_mock, get_mock_history,
 )
-from src.phase10 import get_personalised_readiness, get_personalised_weekly_report\n\nfrom src.speech import (
+from src.phase10 import get_personalised_readiness, get_personalised_weekly_report
+from src.speech import (
     transcribe_audio, generate_listening_quiz, review_speaking_transcript,
     generate_listening_exercise, synthesize_listening_audio,
 )
