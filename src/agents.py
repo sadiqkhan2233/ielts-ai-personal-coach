@@ -188,6 +188,23 @@ def validate_learning_result(result: dict, daily_minutes: int) -> dict:
     return result
 
 
+def _build_groq_llm(llm_class: Any, model: str, api_key: str) -> Any:
+    """Configure CrewAI's native OpenAI-compatible route for Groq."""
+    model_id = _short_text(model, 200)
+    if not model_id:
+        raise ValueError("GROQ_MODEL is missing. Set it in Streamlit Cloud secrets.")
+    return llm_class(
+        # The outer prefix selects CrewAI's native OpenAI provider. The
+        # remaining ID is the exact model identifier expected by Groq.
+        model=f"openai/{model_id}",
+        custom_openai=True,
+        base_url="https://api.groq.com/openai/v1",
+        api_key=api_key,
+        temperature=0.2,
+        timeout=90,
+    )
+
+
 def run_learning_crew(api_key: str, model: str, learner_context: dict,
                       target_band: float, daily_minutes: int,
                       explanation_language: str = "English") -> dict:
@@ -205,14 +222,8 @@ def run_learning_crew(api_key: str, model: str, learner_context: dict,
             "CrewAI could not be imported. Check the dependency installation logs and Python version."
         ) from exc
 
-    # The Groq model identifier already stored in this app is retained after
-    # the provider prefix required by LiteLLM/CrewAI is added.
-    llm = LLM(
-        model=f"groq/{model}",
-        api_key=api_key,
-        temperature=0.2,
-        timeout=90,
-    )
+    llm = _build_groq_llm(LLM, model, api_key)
+
     diagnostic_agent = Agent(
         role="IELTS Diagnostic Analyst",
         goal="Identify evidence-based strengths, weaknesses and the single most useful focus skill.",

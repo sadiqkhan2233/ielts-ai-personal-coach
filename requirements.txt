@@ -4,9 +4,7 @@ plotly==5.24.1
 python-dotenv>=1.2.2,<2.0.0
 groq==1.7.0
 gTTS>=2.5.4,<3.0.0
-# Install CrewAI without its litellm extra: that extra pins an older LiteLLM release.
-crewai>=1.15.47,<1.16.0
-# Pin LiteLLM separately to a release compatible with patched filelock 4.x.
-litellm==1.109.3
+# Use CrewAI's native OpenAI-compatible provider for Groq; this avoids the LiteLLM fallback.
+crewai[openai]>=1.15.47,<1.16.0
 filelock>=4.2.4,<5.0.0
 # Keep the deployed runtime on Python 3.12; CrewAI supports Python 3.10–3.13.
