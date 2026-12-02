@@ -2,9 +2,7 @@ streamlit==1.67.0
 supabase==2.13.0
 plotly==5.24.1
 python-dotenv>=1.2.2,<2.0.0
-pytest>=9.0.3,<10
-filelock>=4.2.1,<5
 groq>=0.11.0,<1.0.0
 gTTS>=2.5.4,<3.0.0
-# CrewAI is skipped on Python 3.14 because upstream currently requires Python <3.14.
-crewai[litellm]>=1.15.47,<1.16.0; python_version < "3.14"
+# Keep the deployed runtime on Python 3.12; CrewAI does not support Python 3.14.
+crewai[litellm]>=1.15.47,<1.16.0
