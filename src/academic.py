@@ -193,7 +193,7 @@ IMPORTANT:
                 # Repair just the defective question instead of regenerating a
                 # whole passage and hoping the model fixes the same question.
                 import re
-                match = re.search(r"Reading question (\\d+) has fewer than three distinct answer options", str(validation_error))
+                match = re.search(r"Reading question (\d+) has fewer than three distinct answer options", str(validation_error))
                 if not match or not isinstance(data.get("questions"), list):
                     raise
                 question_number = int(match.group(1))
