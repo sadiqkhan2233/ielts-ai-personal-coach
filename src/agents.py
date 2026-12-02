@@ -122,21 +122,66 @@ def collect_learner_context(client: Any, user_id: str) -> dict:
 
 
 def _parse_result(raw: Any) -> dict:
-    text = getattr(raw, "raw", raw)
-    text = str(text or "").strip()
+    """Read CrewAI structured output or recover a JSON object from its text."""
+    # CrewAI may expose structured output separately from the raw text.
+    structured = getattr(raw, "json_dict", None)
+    if isinstance(structured, dict):
+        return structured
+
+    pydantic_result = getattr(raw, "pydantic", None)
+    if pydantic_result is not None:
+        if isinstance(pydantic_result, dict):
+            return pydantic_result
+        if hasattr(pydantic_result, "model_dump"):
+            dumped = pydantic_result.model_dump()
+            if isinstance(dumped, dict):
+                return dumped
+        if hasattr(pydantic_result, "dict"):
+            dumped = pydantic_result.dict()
+            if isinstance(dumped, dict):
+                return dumped
+
+    value = getattr(raw, "raw", raw)
+    if isinstance(value, dict):
+        return value
+    text = str(value or "").strip()
+    if not text:
+        raise ValueError("The agent team returned an empty result. Please run the workflow again.")
+
+    # Remove common Markdown fences without assuming the entire response is JSON.
     if text.startswith("```"):
         text = text.split("\n", 1)[-1]
-        if text.endswith("```"):
-            text = text[:-3].strip()
+        if text.rstrip().endswith("```"):
+            text = text.rstrip()[:-3].strip()
         if text.lower().startswith("json"):
             text = text[4:].strip()
-    try:
-        result = json.loads(text)
-    except (TypeError, json.JSONDecodeError) as exc:
-        raise ValueError("The agent team returned an unreadable result. Please run the workflow again.") from exc
-    if not isinstance(result, dict):
-        raise ValueError("The agent team returned an unexpected result format.")
-    return result
+
+    decoder = json.JSONDecoder()
+    candidates = []
+    # Some model responses add a short introduction or trailing note around JSON.
+    # Try each opening brace and accept the first complete JSON object.
+    for index, char in enumerate(text):
+        if char != "{":
+            continue
+        try:
+            candidate, _ = decoder.raw_decode(text[index:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(candidate, dict):
+            candidates.append(candidate)
+            if all(key in candidate for key in (
+                "diagnostic_summary", "strengths", "priority_gaps", "focus_skill",
+                "daily_plan", "skill_coaching", "adaptive_strategy",
+                "progress_summary", "next_review_recommendation",
+            )):
+                return candidate
+
+    if candidates:
+        return candidates[0]
+    raise ValueError(
+        "The agent team did not return a readable JSON learning plan. "
+        "Please run the workflow again."
+    )
 
 
 def validate_learning_result(result: dict, daily_minutes: int) -> dict:

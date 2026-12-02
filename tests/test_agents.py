@@ -89,3 +89,30 @@ def test_groq_native_llm_configuration_uses_openai_compatible_endpoint():
     assert llm.kwargs["custom_openai"] is True
     assert llm.kwargs["base_url"] == "https://api.groq.com/openai/v1"
     assert llm.kwargs["api_key"] == "test-key"
+
+
+
+def test_parse_result_recovers_json_surrounded_by_explanation():
+    parsed = _parse_result(
+        'Here is your learning plan:\\n{"diagnostic_summary": "Ready", "strengths": []}\\nHope this helps.'
+    )
+    assert parsed["diagnostic_summary"] == "Ready"
+
+
+def test_parse_result_prefers_crewai_structured_json_dict():
+    class FakeCrewOutput:
+        json_dict = {"diagnostic_summary": "Structured result"}
+
+        @property
+        def raw(self):
+            return "This raw text is not JSON."
+
+    assert _parse_result(FakeCrewOutput()) == {
+        "diagnostic_summary": "Structured result"
+    }
+
+
+def test_parse_result_accepts_dict_directly():
+    assert _parse_result({"diagnostic_summary": "Already parsed"}) == {
+        "diagnostic_summary": "Already parsed"
+    }
