@@ -20,6 +20,7 @@ from src.phase10 import get_personalised_readiness, get_personalised_weekly_repo
 from src.phase12 import build_exam_schedule, get_saved_exam_schedule, save_exam_schedule
 from src.phase13 import apply_schedule_progress, save_schedule_progress, task_key
 from src.phase14 import get_error_review_items, schedule_error_review
+from src.phase15 import get_adaptive_recovery_plan
 from src.speech import (
     transcribe_audio, generate_listening_quiz, review_speaking_transcript,
     generate_listening_exercise, synthesize_listening_audio,
@@ -1269,6 +1270,69 @@ def _render_error_review(client, user) -> None:
 
 
 
+def _render_adaptive_recovery(client, user, profile) -> None:
+    """Show a daily practice split driven by recent saved learner evidence."""
+    st.divider()
+    st.header("🎯 Adaptive Learning & Weak-Skill Recovery")
+    st.write(
+        "Your practice priorities are recalculated from your recent percentage-based "
+        "Listening/Reading attempts and recurring language errors. Missing evidence is "
+        "shown as a baseline need, not a zero score."
+    )
+    goal = int(profile.get("daily_goal_minutes") or 60)
+    try:
+        plan = get_adaptive_recovery_plan(client, str(user.id), goal)
+    except Exception as exc:
+        st.error(f"Could not build your adaptive recovery plan: {type(exc).__name__}: {exc}")
+        return
+
+    priority_names = {
+        "high priority": "High priority",
+        "developing": "Needs development",
+        "insufficient evidence": "Baseline needed",
+        "maintenance": "Maintain",
+    }
+    first = plan["priority_order"][0]
+    st.caption(
+        f"Daily target: {plan['daily_goal_minutes']} minutes · "
+        f"Analysis window: last {plan['window_days']} days"
+    )
+    st.info(
+        f"**First focus: {first.title()}** — "
+        f"{plan['skills'][first]['reason']}"
+    )
+    columns = st.columns(4)
+    for column, skill in zip(columns, ("listening", "reading", "writing", "speaking")):
+        item = plan["skills"][skill]
+        with column:
+            st.metric(skill.title(), f"{item['recommended_minutes']} min")
+            st.caption(priority_names[item["priority"]])
+            if item["latest_percentage"] is not None:
+                st.caption(f"Latest: {item['latest_percentage']:.1f}% · "
+                           f"Average: {item['average_percentage']:.1f}%")
+            else:
+                st.caption(f"Attempts: {item['attempts_45_days']} · "
+                           "No comparable percentage score")
+            if item["top_error_categories"]:
+                st.caption("Recurring: " + ", ".join(item["top_error_categories"]))
+
+    st.markdown("### Your focused recovery tasks")
+    for rank, skill in enumerate(plan["priority_order"], start=1):
+        item = plan["skills"][skill]
+        with st.expander(
+            f"{rank}. {skill.title()} · {item['recommended_minutes']} minutes · "
+            f"{priority_names[item['priority']]}",
+            expanded=rank == 1,
+        ):
+            st.write(item["reason"])
+            st.write(item["practice_task"])
+            if item["top_error_categories"]:
+                st.write("Review these recurring areas: " + ", ".join(item["top_error_categories"]))
+            if item["latest_percentage"] is None:
+                st.caption("Complete a practice attempt to establish a comparable baseline.")
+    st.caption(plan["disclaimer"])
+
+
 def render_dashboard(client, user, settings) -> None:
     profile = fetch_profile(client, str(user.id)) or {}
     name = profile.get("display_name") or "Learner"
@@ -1307,6 +1371,7 @@ def render_dashboard(client, user, settings) -> None:
         st.caption("Your study plan is saved to your personal learning history.")
 
     _render_exam_date_planner(client, user, profile)
+    _render_adaptive_recovery(client, user, profile)
     _render_error_review(client, user)
     render_learning_center(client, user, settings, profile)
     render_agent_studio(client, user, settings, profile)
