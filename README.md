@@ -13,6 +13,7 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 - Grammar and sentence feedback with detected errors saved to the private error notebook
 - Listening: built-in AI-generated IELTS-style scripts, automatic MP3 voice generation, five comprehension questions, automatic scoring and saved attempts; no learner audio upload required
 - Speaking: Parts 1–3 audio recording, Whisper transcription, transcript-based AI feedback and saved speaking sessions
+- Phase 16: speaking fluency indicators (word count, sentence count, filler/repeated-word counts and optional words-per-minute), transcript-derived pronunciation practice targets, and private recent-session history. Pronunciation is not phonetically assessed or assigned a score.
 - Reading: original AI-generated Academic passages, eight comprehension questions, answer explanations, automatic scoring and saved attempts
 - Writing: Academic Task 1 reports and Task 2 essays, four-criterion formative feedback, word-count guidance, corrected excerpts, sample improvements and saved submissions
 - Uses the existing Supabase schema; no additional SQL migration is required
