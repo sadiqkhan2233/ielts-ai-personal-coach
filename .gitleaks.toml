@@ -1,0 +1,10 @@
+title = "IELTS AI Personal Coach Gitleaks configuration"
+
+[[allowlists]]
+description = "Allow only the two historical Streamlit widget-key lines from the original Phase 16 implementation; these are UI identifiers, not credentials."
+paths = ['''src/phase16\.py''']
+regexTarget = "line"
+regexes = [
+  '''key="phase16_duration"''',
+  '''key="phase16_recording"''',
+]
