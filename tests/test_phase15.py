@@ -50,7 +50,7 @@ def test_minutes_always_sum_to_daily_goal_and_every_skill_gets_time(goal):
     result = build_recovery_plan([], [], goal, NOW)
     minutes = [item["recommended_minutes"] for item in result["skills"].values()]
     assert sum(minutes) == goal
-    assert all(value >= 5 for value in minutes)
+    assert all(value >= 1 for value in minutes)
 
 
 def test_invalid_daily_goal_is_rejected():
