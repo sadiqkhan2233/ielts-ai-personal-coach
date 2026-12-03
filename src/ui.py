@@ -1,6 +1,6 @@
 """Reusable dashboard and navigation components."""
 import streamlit as st
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import plotly.graph_objects as go
 
 from src.database import fetch_profile
@@ -17,6 +17,7 @@ from src.phase7 import (
     summarise_mock_history,
 )
 from src.phase10 import get_personalised_readiness, get_personalised_weekly_report
+from src.phase12 import build_exam_schedule, get_saved_exam_schedule, save_exam_schedule
 from src.speech import (
     transcribe_audio, generate_listening_quiz, review_speaking_transcript,
     generate_listening_exercise, synthesize_listening_audio,
@@ -1084,6 +1085,74 @@ def render_mock_test_centre(client, user, settings, profile):
         st.caption(finished["disclaimer"])
 
 
+def _render_exam_date_planner(client, user, profile) -> None:
+    """Let the learner save an exam date and view a practical weekly plan."""
+    st.divider()
+    st.header("🗓️ IELTS Exam-Date Study Planner")
+    st.caption("Create a realistic seven-day plan and preparation milestones based on your test date and daily study goal.")
+    user_id = str(user.id)
+    try:
+        saved = get_saved_exam_schedule(client, user_id)
+    except Exception:
+        saved = None
+        st.warning("Your saved study schedule could not be loaded. You can try creating a new one.")
+
+    saved_data = (saved or {}).get("activity_data") or {}
+    default_exam_date = date.today() + timedelta(days=90)
+    try:
+        if saved_data.get("exam_date"):
+            parsed = date.fromisoformat(saved_data["exam_date"])
+            if date.today() < parsed <= date.today() + timedelta(days=365):
+                default_exam_date = parsed
+    except (TypeError, ValueError):
+        pass
+
+    exam_date = st.date_input(
+        "Your planned IELTS test date",
+        value=default_exam_date,
+        min_value=date.today() + timedelta(days=1),
+        max_value=date.today() + timedelta(days=365),
+        key="phase12_exam_date",
+    )
+    daily_goal = int(profile.get("daily_goal_minutes") or 60)
+    target_band = float(profile.get("target_band") or 7.0)
+    st.caption(f"Plan settings: Band {target_band:.1f} target · {daily_goal} minutes per day")
+    if st.button("Create / update my study schedule", type="primary", key="create_exam_schedule"):
+        try:
+            with st.spinner("Building your exam-date study plan..."):
+                schedule = build_exam_schedule(exam_date, daily_goal, target_band)
+                save_exam_schedule(client, user_id, schedule)
+            st.success("Your IELTS study schedule has been saved.")
+            st.rerun()
+        except Exception as exc:
+            st.error("The study schedule could not be created. Please check the date and try again.")
+            st.caption(f"Technical detail: {type(exc).__name__}: {exc}")
+
+    if not saved_data:
+        st.info("Choose your expected test date and create your first schedule. You can update it whenever your exam date changes.")
+        return
+
+    remaining = saved_data.get("days_remaining")
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Days until test", remaining if remaining is not None else "—")
+    c2.metric("Weeks remaining", saved_data.get("weeks_remaining", "—"))
+    c3.metric("Daily study goal", f"{saved_data.get('daily_goal_minutes', daily_goal)} min")
+    st.markdown(f"**Planned test date:** {saved_data.get('exam_date', 'Not available')}")
+    if int(remaining or 0) <= 14:
+        st.warning("Your test date is close. Prioritise timed practice, review recurring errors and avoid starting too many new topics.")
+    st.markdown("### Your next seven days")
+    for day in saved_data.get("weekly_schedule", []):
+        with st.expander(f"{day.get('date', '')} · Focus: {day.get('focus_skill', 'All skills')} · {day.get('total_minutes', 0)} minutes"):
+            for activity in day.get("activities", []):
+                st.markdown(f"**{activity.get('skill', 'Skill')} — {activity.get('minutes', 0)} min**")
+                st.write(activity.get("task", "Complete focused practice and review your mistakes."))
+    st.markdown("### Preparation milestones")
+    for milestone in saved_data.get("milestones", []):
+        st.markdown(f"**{milestone.get('date', '')} · {milestone.get('title', 'Milestone')}**")
+        st.write(milestone.get("description", "Review your progress."))
+    st.caption(saved_data.get("disclaimer", "Practice guidance only; not an official IELTS score or prediction."))
+
+
 def render_dashboard(client, user, settings) -> None:
     profile = fetch_profile(client, str(user.id)) or {}
     name = profile.get("display_name") or "Learner"
@@ -1121,6 +1190,7 @@ def render_dashboard(client, user, settings) -> None:
         st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
         st.caption("Your study plan is saved to your personal learning history.")
 
+    _render_exam_date_planner(client, user, profile)
     render_learning_center(client, user, settings, profile)
     render_agent_studio(client, user, settings, profile)
     render_vocabulary_lab(client, user, settings, profile)
