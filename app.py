@@ -5,6 +5,7 @@ from src.auth import render_auth
 from src.config import get_settings
 from src.database import get_supabase_client
 from src.ui import render_dashboard, render_sidebar
+from src.phase16 import render_speaking_fluency_coach
 
 st.set_page_config(page_title="IELTS AI Personal Coach", page_icon="🎓", layout="wide")
 settings = get_settings()
@@ -36,3 +37,4 @@ if st.session_state.user is None:
 
 render_sidebar(st.session_state.user)
 render_dashboard(client, st.session_state.user, settings)
+render_speaking_fluency_coach(client, st.session_state.user, settings)
