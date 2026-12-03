@@ -19,6 +19,7 @@ from src.phase7 import (
 from src.phase10 import get_personalised_readiness, get_personalised_weekly_report
 from src.phase12 import build_exam_schedule, get_saved_exam_schedule, save_exam_schedule
 from src.phase13 import apply_schedule_progress, save_schedule_progress, task_key
+from src.phase14 import get_error_review_items, schedule_error_review
 from src.speech import (
     transcribe_audio, generate_listening_quiz, review_speaking_transcript,
     generate_listening_exercise, synthesize_listening_audio,
@@ -1196,6 +1197,78 @@ def _render_exam_date_planner(client, user, profile) -> None:
     st.caption(saved_data.get("disclaimer", "Practice guidance only; not an official IELTS score or prediction."))
 
 
+
+def _render_error_review(client, user) -> None:
+    """Help the learner actively correct saved language mistakes."""
+    st.divider()
+    st.header("🧠 IELTS Mistake Review & Mastery")
+    st.write(
+        "Revisit mistakes from your Grammar & Sentence Coach. Try correcting each "
+        "sentence before revealing the saved correction, then schedule your next review."
+    )
+    try:
+        items = get_error_review_items(client, str(user.id), limit=150)
+    except Exception as exc:
+        st.error(f"Could not load your mistake review: {type(exc).__name__}: {exc}")
+        return
+
+    due_items = [item for item in items if item.get("is_due")]
+    scheduled_items = [item for item in items if not item.get("is_due")]
+    metric_cols = st.columns(3)
+    metric_cols[0].metric("Saved mistakes", len(items))
+    metric_cols[1].metric("Due to review", len(due_items))
+    metric_cols[2].metric("Scheduled for later", len(scheduled_items))
+
+    if not items:
+        st.info("Your mistake notebook is empty. Submit a few sentences in Grammar & Writing Feedback to build your review list.")
+        return
+    if not due_items:
+        st.success("You are up to date. Your saved mistakes already have a future review date.")
+    else:
+        st.markdown(f"### Review queue · {len(due_items)} due")
+        st.caption("First attempt the correction yourself. Use the reveal section only after you have tried.")
+        for index, item in enumerate(due_items[:20], start=1):
+            item_id = str(item.get("id", index))
+            category = item.get("error_category") or "Language"
+            with st.container(border=True):
+                st.markdown(f"**{index}. {category}** · {item.get('skill', 'Writing').title()}")
+                st.markdown("**Your original text**")
+                st.write(item.get("original_text") or "No original text was saved.")
+                with st.expander("Reveal correction and explanation"):
+                    st.markdown("**Suggested correction**")
+                    st.success(item.get("corrected_text") or "No correction was saved.")
+                    if item.get("explanation"):
+                        st.write(item["explanation"])
+                st.caption("How confidently can you correct this now?")
+                rating_cols = st.columns(4)
+                ratings = [("Again", "Review tomorrow"), ("Hard", "In 2 days"),
+                           ("Good", "In 4 days"), ("Easy", "In 7 days")]
+                for col, (rating, hint) in zip(rating_cols, ratings):
+                    with col:
+                        if st.button(rating, key=f"mistake_{item_id}_{rating}", help=hint,
+                                     use_container_width=True):
+                            try:
+                                scheduled = schedule_error_review(
+                                    client, str(user.id), item_id, rating
+                                )
+                                st.success(
+                                    f"Saved. This mistake is scheduled for "
+                                    f"{scheduled.get('next_review_at', '')[:10]}."
+                                )
+                                st.rerun()
+                            except Exception as exc:
+                                st.error(f"Could not save review: {type(exc).__name__}: {exc}")
+    if scheduled_items:
+        with st.expander(f"Upcoming mistake reviews ({len(scheduled_items)})"):
+            for item in scheduled_items[:30]:
+                st.write(
+                    f"**{item.get('error_category', 'Language')}** · "
+                    f"{(item.get('next_review_at') or '')[:10]} — "
+                    f"{(item.get('original_text') or '')[:180]}"
+                )
+
+
+
 def render_dashboard(client, user, settings) -> None:
     profile = fetch_profile(client, str(user.id)) or {}
     name = profile.get("display_name") or "Learner"
@@ -1234,6 +1307,7 @@ def render_dashboard(client, user, settings) -> None:
         st.caption("Your study plan is saved to your personal learning history.")
 
     _render_exam_date_planner(client, user, profile)
+    _render_error_review(client, user)
     render_learning_center(client, user, settings, profile)
     render_agent_studio(client, user, settings, profile)
     render_vocabulary_lab(client, user, settings, profile)
