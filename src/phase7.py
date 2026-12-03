@@ -217,6 +217,61 @@ def get_mock_history(client: Any, user_id: str, limit: int = 10) -> list[dict]:
     return response.data or []
 
 
+
+
+def summarise_mock_history(records: list[dict]) -> list[dict]:
+    """Return safe, display-ready summaries for completed and unfinished mocks."""
+    summaries = []
+    for record in records or []:
+        if not isinstance(record, dict):
+            continue
+        results = record.get("results") or {}
+        progress = results.get("progress") or {}
+        if record.get("status") == "completed":
+            sections = {
+                name: results.get(name) if isinstance(results.get(name), dict) else {}
+                for name in ("listening", "reading", "writing", "speaking")
+            }
+            listening = sections["listening"]
+            reading = sections["reading"]
+            writing = sections["writing"]
+            speaking = sections["speaking"]
+            summaries.append({
+                "id": record.get("id"),
+                "status": "completed",
+                "started_at": record.get("started_at") or record.get("created_at") or "",
+                "completed_at": record.get("completed_at") or "",
+                "objective_percentage": results.get("objective_percentage"),
+                "listening_percentage": listening.get("percentage"),
+                "reading_percentage": reading.get("percentage"),
+                "writing_word_count": writing.get("word_count"),
+                "writing_guidance": (writing.get("feedback") or {}).get("overall_guidance", ""),
+                "speaking_transcript": speaking.get("transcript", ""),
+                "speaking_guidance": (speaking.get("feedback") or {}).get("response_relevance", ""),
+                "disclaimer": results.get("disclaimer", ""),
+                "sections_completed": 4,
+            })
+        else:
+            completed_sections = sum(
+                isinstance(progress.get(key), dict) for key in ("l", "r", "w", "s")
+            )
+            summaries.append({
+                "id": record.get("id"),
+                "status": record.get("status") or "in_progress",
+                "started_at": record.get("started_at") or record.get("created_at") or "",
+                "completed_at": "",
+                "objective_percentage": None,
+                "listening_percentage": None,
+                "reading_percentage": None,
+                "writing_word_count": None,
+                "writing_guidance": "",
+                "speaking_transcript": "",
+                "speaking_guidance": "",
+                "disclaimer": "This mock is unfinished. Resume it to complete the remaining sections.",
+                "sections_completed": completed_sections,
+            })
+    return summaries
+
 def generate_vocabulary_pack(api_key: str, model: str, topic: str,
                              explanation_language: str = "Urdu",
                              count: int = 8) -> list[dict]:
