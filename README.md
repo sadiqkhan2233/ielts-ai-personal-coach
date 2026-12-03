@@ -24,6 +24,7 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 - Learning analytics: saved objective practice scores, four-skill summaries, study minutes, activity completion, recurring language issues, vocabulary revision and mock-test history
 - Full Academic mock centre: original generated Listening and Reading sections, essay and speaking prompts, objective scoring, transcript-based Speaking feedback, four-criterion Writing feedback and a saved final report
 - Phase 10: evidence-based 30-day four-skill readiness coverage, target-band context, missing-evidence guidance and seven-day learner progress report. It never converts practice percentages into an IELTS band estimate.
+- Phase 11: saved full-mock history with expandable four-skill reports, objective Listening/Reading comparisons, Writing/Speaking feedback summaries and unfinished-section progress. Uses existing learner-owned mock records; no migration or new secret.
 - Phase 9: optional live countdown timers for Listening, Reading, Writing and Speaking mock sections; timer deadlines persist in the existing mock-test record and expired timed sections cannot be submitted. Timings are scaled practice limits, not official IELTS exam timings.
 - Phase 7 uses existing Supabase tables and row-level security; no new SQL migration or API secret is required
 - Phase 8: credential-redacted settings, bounded AI inputs, prompt-injection-aware tutor instructions and audio MIME validation
@@ -110,5 +111,6 @@ Keep all real credentials in Streamlit secrets only. Never commit API keys to Gi
 8. **Hardening:** automated tests, security workflows, dependency monitoring, secret scanning and input validation — implemented in Phase 8.
 9. **Timed exam mode:** persistent section countdowns and deadline enforcement in the four-skill mock centre — implemented in Phase 9.
 10. **Personalisation and readiness:** recent evidence coverage, missing-skill guidance and weekly progress reporting — implemented in Phase 10.
+11. **Mock-test reporting:** saved four-skill mock history, section-level results and unfinished-test progress summaries — implemented in Phase 11.
 
 AI feedback is unofficial practice guidance. The app does not issue official IELTS scores.
