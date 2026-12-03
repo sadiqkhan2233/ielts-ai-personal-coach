@@ -83,13 +83,13 @@ def render_speaking_fluency_coach(client, user, settings) -> None:
         2: "Describe a skill you would like to learn. Explain why you want to learn it and how it may help you.",
         3: "Should universities focus more on practical skills or theoretical knowledge? Why?",
     }
-    part = st.selectbox("Speaking part", [1, 2, 3], format_func=lambda n: f"Part {n}", key="phase16_part")
-    prompt = st.selectbox("Practice prompt", [prompts[part]], key="phase16_prompt")
-    duration = st.number_input("Approximate speaking duration (seconds)", min_value=1, max_value=900, value=90, step=5, key="phase16_duration")
-    recording = st.audio_input("Record your speaking answer", key="phase16_recording")
+    part = st.selectbox("Speaking part", [1, 2, 3], format_func=lambda n: f"Part {n}", key="speaking_part")
+    prompt = st.selectbox("Practice prompt", [prompts[part]], key="speaking_prompt")
+    duration = st.number_input("Approximate speaking duration (seconds)", min_value=1, max_value=900, value=90, step=5, key="speaking_duration")
+    recording = st.audio_input("Record your speaking answer", key="speaking_recording")
     if recording:
         st.audio(recording)
-        if st.button("Analyse my speaking", type="primary", key="phase16_analyse"):
+        if st.button("Analyse my speaking", type="primary", key="speaking_analyse"):
             if not settings.groq_ready:
                 st.warning("Configure GROQ_API_KEY in Streamlit Cloud secrets first.")
             else:
