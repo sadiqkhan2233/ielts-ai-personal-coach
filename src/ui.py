@@ -18,6 +18,7 @@ from src.phase7 import (
 )
 from src.phase10 import get_personalised_readiness, get_personalised_weekly_report
 from src.phase12 import build_exam_schedule, get_saved_exam_schedule, save_exam_schedule
+from src.phase13 import apply_schedule_progress, save_schedule_progress, task_key
 from src.speech import (
     transcribe_audio, generate_listening_quiz, review_speaking_transcript,
     generate_listening_exercise, synthesize_listening_audio,
@@ -1140,11 +1141,53 @@ def _render_exam_date_planner(client, user, profile) -> None:
     st.markdown(f"**Planned test date:** {saved_data.get('exam_date', 'Not available')}")
     if int(remaining or 0) <= 14:
         st.warning("Your test date is close. Prioritise timed practice, review recurring errors and avoid starting too many new topics.")
+
+    existing_completed = {
+        task_key(day, activity)
+        for day in saved_data.get("weekly_schedule", [])
+        for activity in day.get("activities", [])
+        if activity.get("completed")
+    }
+    progress = apply_schedule_progress(saved_data, existing_completed)["progress"]
+    st.markdown("### Your study progress")
+    p1, p2, p3 = st.columns(3)
+    p1.metric("Tasks completed", f"{progress['completed_tasks']} / {progress['total_tasks']}")
+    p2.metric("Study minutes completed", f"{progress['completed_minutes']} / {progress['total_minutes']}")
+    p3.metric("Schedule completion", f"{progress['completion_percent']}%")
+    st.progress(progress["completion_percent"] / 100)
+
+    st.markdown("### Daily practice checklist")
+    st.caption("Tick the activities you have actually completed, then save your progress. You can update this checklist at any time.")
+    selected_tasks = set()
+    with st.form(f"phase13_progress_form_{saved.get('id', 'schedule')}"):
+        for day in saved_data.get("weekly_schedule", []):
+            day_title = f"{day.get('date', '')} · Focus: {day.get('focus_skill', 'All skills')}"
+            with st.expander(day_title):
+                for activity in day.get("activities", []):
+                    key = task_key(day, activity)
+                    label = f"{activity.get('skill', 'Skill')} — {activity.get('minutes', 0)} min: {activity.get('task', 'Complete focused practice.')}"
+                    if st.checkbox(
+                        label,
+                        value=bool(activity.get("completed", False)),
+                        key=f"phase13_{saved.get('id')}_{day.get('date')}_{activity.get('skill')}",
+                    ):
+                        selected_tasks.add(key)
+        submitted = st.form_submit_button("Save my practice progress", type="primary")
+    if submitted:
+        try:
+            save_schedule_progress(client, user_id, str(saved["id"]), saved_data, selected_tasks)
+            st.success("Your practice progress has been saved.")
+            st.rerun()
+        except Exception as exc:
+            st.error("Your practice progress could not be saved. Please try again.")
+            st.caption(f"Technical detail: {type(exc).__name__}: {exc}")
+
     st.markdown("### Your next seven days")
     for day in saved_data.get("weekly_schedule", []):
         with st.expander(f"{day.get('date', '')} · Focus: {day.get('focus_skill', 'All skills')} · {day.get('total_minutes', 0)} minutes"):
             for activity in day.get("activities", []):
-                st.markdown(f"**{activity.get('skill', 'Skill')} — {activity.get('minutes', 0)} min**")
+                status = "Completed" if activity.get("completed") else "Not completed"
+                st.markdown(f"**{activity.get('skill', 'Skill')} — {activity.get('minutes', 0)} min · {status}**")
                 st.write(activity.get("task", "Complete focused practice and review your mistakes."))
     st.markdown("### Preparation milestones")
     for milestone in saved_data.get("milestones", []):

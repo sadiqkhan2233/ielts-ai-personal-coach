@@ -113,5 +113,6 @@ Keep all real credentials in Streamlit secrets only. Never commit API keys to Gi
 10. **Personalisation and readiness:** recent evidence coverage, missing-skill guidance and weekly progress reporting — implemented in Phase 10.
 11. **Mock-test reporting:** saved four-skill mock history, section-level results and unfinished-test progress summaries — implemented in Phase 11.
 12. **Exam-date study planning:** a saved weekly four-skill practice schedule and preparation milestones based on the learner's planned test date — implemented in Phase 12.
+13. **Practice progress tracking:** mark scheduled skill activities complete and track completed tasks, minutes and schedule percentage — implemented in Phase 13.
 
 AI feedback is unofficial practice guidance. The app does not issue official IELTS scores.
