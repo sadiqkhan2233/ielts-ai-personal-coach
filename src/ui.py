@@ -878,8 +878,8 @@ def _render_mock_history(client, user_id):
                 st.markdown("**Speaking feedback**")
                 st.write(item["speaking_guidance"])
             if item["speaking_transcript"]:
-                with st.expander("View saved Speaking transcript"):
-                    st.write(item["speaking_transcript"])
+                st.markdown("**Saved Speaking transcript**")
+                st.write(item["speaking_transcript"])
             if item["disclaimer"]:
                 st.caption(item["disclaimer"])
 
