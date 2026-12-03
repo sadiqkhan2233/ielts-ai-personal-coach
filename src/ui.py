@@ -14,6 +14,7 @@ from src.phase7 import (
     generate_vocabulary_pack, get_vocabulary, save_vocabulary, review_vocabulary,
     get_learning_analytics, build_full_mock_test, create_mock_record,
     complete_mock_record, save_mock_progress, get_latest_in_progress_mock, get_mock_history,
+    summarise_mock_history,
 )
 from src.phase10 import get_personalised_readiness, get_personalised_weekly_report
 from src.speech import (
@@ -833,12 +834,62 @@ def _render_mock_section_timer(client, user_id, test_id, test, section, label, m
             _start_mock_timer(client, user_id, test_id, test, section, minutes)
             st.rerun()
 
+
+def _render_mock_history(client, user_id):
+    """Display persisted mock summaries and expandable skill feedback."""
+    try:
+        records = get_mock_history(client, user_id, 10)
+        summaries = summarise_mock_history(records)
+    except Exception as exc:
+        st.warning(f"Mock history is temporarily unavailable: {type(exc).__name__}: {exc}")
+        return
+    if not summaries:
+        st.caption("Your completed mock-test reports will appear here.")
+        return
+
+    completed = [item for item in summaries if item["status"] == "completed"]
+    st.markdown("### Your mock-test history")
+    if completed:
+        latest = completed[0]
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Completed mocks", len(completed))
+        c2.metric("Latest objective average",
+                  f"{latest['objective_percentage']}%" if latest["objective_percentage"] is not None else "Not available")
+        c3.metric("Latest Listening / Reading",
+                  f"{latest['listening_percentage']}% / {latest['reading_percentage']}%"
+                  if latest["listening_percentage"] is not None and latest["reading_percentage"] is not None
+                  else "Not available")
+    for index, item in enumerate(summaries, start=1):
+        label = f"Mock {index} · {item['status'].replace('_', ' ').title()} · {item['completed_at'] or item['started_at'] or 'Date unavailable'}"
+        with st.expander(label):
+            if item["status"] != "completed":
+                st.info(f"{item['sections_completed']}/4 sections submitted. {item['disclaimer']}")
+                continue
+            cols = st.columns(3)
+            cols[0].metric("Objective average", f"{item['objective_percentage']}%" if item["objective_percentage"] is not None else "—")
+            cols[1].metric("Listening", f"{item['listening_percentage']}%" if item["listening_percentage"] is not None else "—")
+            cols[2].metric("Reading", f"{item['reading_percentage']}%" if item["reading_percentage"] is not None else "—")
+            if item["writing_word_count"] is not None:
+                st.caption(f"Writing response: {item['writing_word_count']} words")
+            if item["writing_guidance"]:
+                st.markdown("**Writing feedback**")
+                st.write(item["writing_guidance"])
+            if item["speaking_guidance"]:
+                st.markdown("**Speaking feedback**")
+                st.write(item["speaking_guidance"])
+            if item["speaking_transcript"]:
+                with st.expander("View saved Speaking transcript"):
+                    st.write(item["speaking_transcript"])
+            if item["disclaimer"]:
+                st.caption(item["disclaimer"])
+
 def render_mock_test_centre(client, user, settings, profile):
     st.divider()
     st.header("🧪 IELTS Academic Mock Test Centre")
     st.write("An original four-skill practice simulation. Objective sections are automatically scored; Writing and Speaking receive AI formative feedback.")
     st.warning("This is a practice simulation, not an official IELTS test. Section timers are scaled practice limits, not official IELTS exam timings.")
     uid = str(user.id)
+    _render_mock_history(client, uid)
     try:
         active = get_latest_in_progress_mock(client, uid)
     except Exception as exc:
