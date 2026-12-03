@@ -78,7 +78,11 @@ def build_recovery_plan(scores: list[dict], errors: list[dict],
         values = [value for _, value in attempts]
         latest = values[0] if values else None
         average = round(sum(values) / len(values), 1) if values else None
-        if latest is None:
+        if latest is None and error_load[skill] >= 5:
+            level = "high priority"
+            reason = "Repeated saved errors show this skill needs focused recovery; complete a percentage-based practice attempt to establish a baseline."
+            weight = 2.0
+        elif latest is None:
             level = "insufficient evidence"
             reason = "Complete a baseline practice attempt so this skill can be assessed."
             weight = 1.25 if error_load[skill] else 1.0
@@ -111,10 +115,11 @@ def build_recovery_plan(scores: list[dict], errors: list[dict],
         }
         weights[skill] = weight
 
-    # Allocate every minute, with at least five minutes per skill.
-    remaining = goal - 5 * len(SKILLS)
+    # Reserve one minute for each skill, then distribute the remaining time
+    # proportionally. This supports the allowed 10-minute minimum goal.
+    remaining = goal - len(SKILLS)
     total_weight = sum(weights.values())
-    allocations = {skill: 5 + int(remaining * weights[skill] / total_weight)
+    allocations = {skill: 1 + int(remaining * weights[skill] / total_weight)
                    for skill in SKILLS}
     remainder = goal - sum(allocations.values())
     for skill in sorted(SKILLS, key=lambda item: weights[item], reverse=True)[:remainder]:
