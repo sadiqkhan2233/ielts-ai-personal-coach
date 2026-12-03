@@ -28,9 +28,10 @@ def build_exam_schedule(exam_date: date, daily_goal_minutes: int = 60,
 
     focus_minutes = max(1, round(daily_goal_minutes * 0.4))
     remaining = daily_goal_minutes - focus_minutes
-    base, extra = divmod(remaining, 3)
+    base, remainder = divmod(remaining, 3)
     week = []
     for offset in range(min(7, days_remaining)):
+        extra = remainder
         focus = SKILLS[offset % len(SKILLS)]
         activities = []
         for skill in SKILLS:
@@ -115,7 +116,7 @@ def save_exam_schedule(client: Any, user_id: str, schedule: dict) -> dict:
         "user_id": user_id,
         "module": "exam_planner",
         "activity_type": "study_schedule",
-        "title": f"I ELTS preparation plan · {schedule['exam_date']}".replace("I ELTS", "IELTS"),
+        "title": f"IELTS preparation plan · {schedule['exam_date']}",
         "allocated_minutes": int(schedule["daily_goal_minutes"]),
         "completed_minutes": 0,
         "status": "not_started",
