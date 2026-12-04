@@ -64,3 +64,16 @@ def test_full_format_practice_timing_matches_exam_sections():
     assert SECTION_MINUTES == {
         "listening": 40, "reading": 60, "writing": 60, "speaking": 14
     }
+
+
+
+def test_full_exam_sections_must_be_completed_in_order():
+    from src.phase18 import can_open_section
+
+    assert can_open_section("listening", [])
+    assert not can_open_section("reading", [])
+    assert can_open_section("reading", ["listening"])
+    assert not can_open_section("writing", ["listening"])
+    assert can_open_section("writing", ["listening", "reading"])
+    assert not can_open_section("speaking", ["listening", "reading"])
+    assert can_open_section("speaking", ["listening", "reading", "writing"])
