@@ -465,6 +465,19 @@ def _render_writing(client, user, settings, profile):
         st.markdown("**Improved sample**")
         st.write(feedback.get("improved_sample", ""))
         st.success(feedback.get("overall_guidance", ""))
+        plan = feedback.get("phase17_improvement_plan")
+        if plan:
+            st.markdown("### Your personalised rewrite exercise")
+            st.markdown(f"**Focus area:** {plan.get('focus_area', 'Writing improvement')}")
+            st.write(plan.get("diagnosis", ""))
+            st.markdown("**10–15 minute practice task**")
+            st.write(plan.get("practice_task", ""))
+            st.markdown("**Model revision**")
+            st.write(plan.get("model_revision", ""))
+            st.markdown("**Self-check before resubmitting**")
+            for question in plan.get("self_checklist", []):
+                st.markdown(f"- {question}")
+            st.caption(plan.get("disclaimer", "Practice guidance only; not an official IELTS assessment."))
         st.caption("This is AI-generated formative feedback, not an official IELTS score or examiner assessment.")
 
     render_writing_improvement_tracker(client, user)
