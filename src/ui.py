@@ -21,6 +21,7 @@ from src.phase12 import build_exam_schedule, get_saved_exam_schedule, save_exam_
 from src.phase13 import apply_schedule_progress, save_schedule_progress, task_key
 from src.phase14 import get_error_review_items, schedule_error_review
 from src.phase15 import get_adaptive_recovery_plan
+from src.phase17 import generate_writing_improvement_plan, render_writing_improvement_tracker
 from src.speech import (
     transcribe_audio, generate_listening_quiz, review_speaking_transcript,
     generate_listening_exercise, synthesize_listening_audio,
@@ -412,6 +413,13 @@ def _render_writing(client, user, settings, profile):
                 try:
                     feedback = review_academic_writing(settings.groq_api_key, settings.groq_model,
                         task_type, prompt, response_text.strip(), language)
+                    try:
+                        feedback["phase17_improvement_plan"] = generate_writing_improvement_plan(
+                            settings.groq_api_key, settings.groq_model, task_type,
+                            prompt, response_text.strip(), feedback
+                        )
+                    except Exception as plan_exc:
+                        st.warning(f"Your four-criterion feedback is ready, but the extra rewrite plan could not be generated: {type(plan_exc).__name__}: {plan_exc}")
                     st.session_state["academic_writing_feedback"] = feedback
                     st.session_state["academic_writing_text"] = response_text.strip()
                     st.session_state["academic_writing_prompt"] = prompt
@@ -457,7 +465,23 @@ def _render_writing(client, user, settings, profile):
         st.markdown("**Improved sample**")
         st.write(feedback.get("improved_sample", ""))
         st.success(feedback.get("overall_guidance", ""))
+        plan = feedback.get("phase17_improvement_plan")
+        if plan:
+            st.markdown("### Your personalised rewrite exercise")
+            st.markdown(f"**Focus area:** {plan.get('focus_area', 'Writing improvement')}")
+            st.write(plan.get("diagnosis", ""))
+            st.markdown("**10–15 minute practice task**")
+            st.write(plan.get("practice_task", ""))
+            st.markdown("**Model revision**")
+            st.write(plan.get("model_revision", ""))
+            st.markdown("**Self-check before resubmitting**")
+            for question in plan.get("self_checklist", []):
+                st.markdown(f"- {question}")
+            st.caption(plan.get("disclaimer", "Practice guidance only; not an official IELTS assessment."))
         st.caption("This is AI-generated formative feedback, not an official IELTS score or examiner assessment.")
+
+    render_writing_improvement_tracker(client, user)
+
 
 def render_agent_studio(client, user, settings, profile) -> None:
     """Render the optional five-agent CrewAI learning studio."""
