@@ -4,7 +4,7 @@ from typing import Any
 
 
 SECTIONS = ("listening", "reading", "writing", "speaking")
-SECTION_MINUTES = {"listening": 30, "reading": 60, "writing": 60, "speaking": 14}
+SECTION_MINUTES = {"listening": 40, "reading": 60, "writing": 60, "speaking": 14}
 
 
 def _now():
@@ -253,9 +253,10 @@ def get_full_exam_history(client: Any, user_id: str, limit: int = 10) -> list[di
 
 
 def complete_full_exam(client: Any, user_id: str, exam_id: str, report: dict) -> dict:
+    raw_results = report.pop("_raw_results", {})
     response = (client.table("mock_tests").update({
         "status": "completed", "completed_at": _now().isoformat(),
-        "results": {"report": report, **report.get("_raw_results", {})},
+        "results": {"report": report, **raw_results},
     }).eq("id", exam_id).eq("user_id", user_id)
       .eq("test_type", "phase18_full_academic").eq("status", "in_progress").execute())
     if not response.data:
@@ -285,6 +286,7 @@ def render_full_exam_simulator(client: Any, user, settings, profile: dict) -> No
     st.divider()
     st.header("🎓 Phase 18 — Full-Length IELTS Academic Exam")
     st.write("A full-format practice examination with 40 Listening questions, 40 Reading questions, both Writing tasks, and all three Speaking parts.")
+    st.caption("Practice timing: Listening 30 minutes plus 10 minutes for answer transfer; Reading 60 minutes; Writing 60 minutes; Speaking up to 14 minutes.")
     st.warning("This is an original practice simulation, not an official IELTS examination. AI feedback is educational guidance only.")
     history = get_full_exam_history(client, uid, 5)
     completed = [x for x in history if x.get("status") == "completed"]
@@ -303,6 +305,11 @@ def render_full_exam_simulator(client: Any, user, settings, profile: dict) -> No
             st.write(f"Listening: {((record.get('results') or {}).get('listening') or {}).get('percentage', '—')}%")
             st.write(f"Reading: {((record.get('results') or {}).get('reading') or {}).get('percentage', '—')}%")
             st.write(report.get("disclaimer", ""))
+            st.write("**Strengths:** " + (", ".join(report.get("strengths") or []) or "More evidence needed"))
+            st.write("**Priority actions:** " + (", ".join(report.get("priority_actions") or []) or "Continue balanced practice"))
+            trend = report.get("trend") or {}
+            if trend:
+                st.caption(f"Objective average changed by {trend.get('change_percentage_points', 0):+} percentage points compared with the previous completed full exam.")
 
     try:
         active = get_active_full_exam(client, uid)
@@ -358,6 +365,7 @@ def render_full_exam_simulator(client: Any, user, settings, profile: dict) -> No
 
     # Listening: four parts, ten questions each.
     st.subheader("Section 1 — Listening (40 questions)")
+    st.caption("30 minutes of audio followed by 10 minutes for answer transfer in this paper-style practice timer.")
     listening_expired = section_timer("listening")
     if "listening" not in progress and not listening_expired:
         audio_cache = st.session_state.setdefault(f"phase18_audio_{exam_id}", {})
@@ -390,6 +398,11 @@ def render_full_exam_simulator(client: Any, user, settings, profile: dict) -> No
                 st.error(f"Listening submission failed: {type(exc).__name__}: {exc}")
     elif "listening" in progress:
         st.success(f"Listening completed: {progress['listening']['correct']}/40 ({progress['listening']['percentage']}%).")
+        with st.expander("Review Listening answers and explanations"):
+            for index, item in enumerate(progress["listening"]["answers"], 1):
+                st.markdown(f"**{index}. {'Correct' if item['is_correct'] else 'Review this answer'}**")
+                st.write(f"Your answer: {item['selected'] or 'Not answered'} · Correct answer: {item['correct_answer']}")
+                st.caption(item["explanation"])
 
     # Reading: three passages, 40 questions.
     st.divider()
@@ -419,6 +432,11 @@ def render_full_exam_simulator(client: Any, user, settings, profile: dict) -> No
                 st.error(f"Reading submission failed: {type(exc).__name__}: {exc}")
     elif "reading" in progress:
         st.success(f"Reading completed: {progress['reading']['correct']}/40 ({progress['reading']['percentage']}%).")
+        with st.expander("Review Reading answers and explanations"):
+            for index, item in enumerate(progress["reading"]["answers"], 1):
+                st.markdown(f"**{index}. {'Correct' if item['is_correct'] else 'Review this answer'}**")
+                st.write(f"Your answer: {item['selected'] or 'Not answered'} · Correct answer: {item['correct_answer']}")
+                st.caption(item["explanation"])
 
     # Writing: both tasks, single 60-minute section.
     st.divider()
