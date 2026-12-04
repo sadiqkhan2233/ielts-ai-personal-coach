@@ -264,6 +264,20 @@ def complete_full_exam(client: Any, user_id: str, exam_id: str, report: dict) ->
     return response.data[0]
 
 
+def can_open_section(section: str, completed_sections) -> bool:
+    """Enforce the IELTS exam's Listening → Reading → Writing → Speaking order."""
+    prerequisites = {
+        "listening": (),
+        "reading": ("listening",),
+        "writing": ("listening", "reading"),
+        "speaking": ("listening", "reading", "writing"),
+    }
+    if section not in prerequisites:
+        raise ValueError("Unknown IELTS exam section.")
+    completed = set(completed_sections or [])
+    return all(required in completed for required in prerequisites[section])
+
+
 def _remaining(deadline: str) -> int | None:
     try:
         end = datetime.fromisoformat(str(deadline).replace("Z", "+00:00"))
@@ -342,6 +356,10 @@ def render_full_exam_simulator(client: Any, user, settings, profile: dict) -> No
 
     def section_timer(section: str):
         minutes = SECTION_MINUTES[section]
+        if not can_open_section(section, progress.keys()):
+            previous = {"reading": "Listening", "writing": "Reading", "speaking": "Writing"}.get(section, "the previous section")
+            st.info(f"Complete {previous} before starting {section.title()}.")
+            return True
         timer = timer_map.get(section)
         if not timer:
             if st.button(f"Start {section.title()} timer · {minutes} min", key=f"phase18_timer_{section}_{exam_id}"):
