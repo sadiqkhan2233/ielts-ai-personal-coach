@@ -356,6 +356,9 @@ def render_full_exam_simulator(client: Any, user, settings, profile: dict) -> No
 
     def section_timer(section: str):
         minutes = SECTION_MINUTES[section]
+        if section in progress:
+            st.success(f"{section.title()} section submitted.")
+            return False
         if not can_open_section(section, progress.keys()):
             previous = {"reading": "Listening", "writing": "Reading", "speaking": "Writing"}.get(section, "the previous section")
             st.info(f"Complete {previous} before starting {section.title()}.")
@@ -377,7 +380,14 @@ def render_full_exam_simulator(client: Any, user, settings, profile: dict) -> No
             return False
         st.metric(f"{section.title()} time remaining", f"{remaining // 60:02d}:{remaining % 60:02d}")
         if remaining == 0:
-            st.error("Time expired. This section can no longer be submitted.")
+            st.error("Time expired. Submit is locked until you restart this section timer.")
+            if st.button(f"Restart {section.title()} timer", key=f"phase18_restart_{section}_{exam_id}"):
+                now = _now()
+                timer_map[section] = {"started_at": now.isoformat(),
+                                      "deadline": (now + timedelta(minutes=minutes)).isoformat()}
+                progress["timers"] = timer_map
+                _save_progress(client, uid, exam_id, exam, progress)
+                st.rerun()
             return True
         return False
 
