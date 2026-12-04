@@ -62,5 +62,5 @@ def test_performance_report_uses_objective_percentages_not_ielts_band_scores():
 
 def test_full_format_practice_timing_matches_exam_sections():
     assert SECTION_MINUTES == {
-        "listening": 30, "reading": 60, "writing": 60, "speaking": 14
+        "listening": 40, "reading": 60, "writing": 60, "speaking": 14
     }
