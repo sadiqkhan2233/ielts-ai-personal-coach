@@ -11,24 +11,40 @@ def _now():
     return datetime.now(timezone.utc)
 
 
+def _generation_error_message(exc: Exception) -> str:
+    """Return concise, safe guidance without exposing provider payloads or generated content."""
+    message = str(exc)
+    if (getattr(exc, "status_code", None) == 429 or "rate_limit_exceeded" in message
+            or "RateLimitError" in type(exc).__name__):
+        return "Groq is temporarily rate-limited. Please wait about one minute, then try again."
+    if "json_validate_failed" in message or "Failed to generate JSON" in message:
+        return ("The AI returned an invalid question format after retrying. "
+                "Please try again; no incomplete exam has been saved.")
+    return "The exam could not be generated. Please try again in a few minutes."
+
+
 def _json_completion(api_key: str, model: str, system: str, prompt: str,
                      max_tokens: int = 5000) -> dict:
     import json
-    from groq import Groq
-    if not api_key:
-        raise ValueError("GROQ_API_KEY is not configured.")
     import re
     import time
+    from groq import Groq
 
-    # Respect Groq's retry window when the seven exam-generation requests
-    # temporarily exceed the account's on-demand tokens-per-minute limit.
+    if not api_key:
+        raise ValueError("GROQ_API_KEY is not configured.")
+
     response = None
-    for attempt in range(4):
+    rate_attempts = 0
+    json_attempts = 0
+    active_prompt = prompt
+    while rate_attempts < 4 and json_attempts < 3:
         try:
             response = Groq(api_key=api_key, timeout=120.0, max_retries=0).chat.completions.create(
                 model=model,
-                messages=[{"role": "system", "content": system},
-                          {"role": "user", "content": prompt}],
+                messages=[
+                    {"role": "system", "content": system + " Output strictly valid JSON. Quote every string value with double quotes; escape quotation marks and backslashes inside strings. Do not include comments, markdown fences, or trailing commas."},
+                    {"role": "user", "content": active_prompt},
+                ],
                 response_format={"type": "json_object"},
                 max_completion_tokens=max_tokens,
                 reasoning_effort="low",
@@ -41,21 +57,37 @@ def _json_completion(api_key: str, model: str, system: str, prompt: str,
                 or "rate_limit_exceeded" in message
                 or "RateLimitError" in type(exc).__name__
             )
-            if not is_rate_limit or attempt == 3:
-                raise
-            match = re.search(r"try again in ([0-9]+(?:\\.[0-9]+)?)s", message, re.IGNORECASE)
-            wait_seconds = float(match.group(1)) + 1.0 if match else min(15.0 * (attempt + 1), 60.0)
-            time.sleep(min(wait_seconds, 65.0))
+            is_invalid_json = (
+                "json_validate_failed" in message or "Failed to generate JSON" in message
+            )
+            if is_rate_limit and rate_attempts < 3:
+                rate_attempts += 1
+                match = re.search(r"try again in ([0-9]+(?:\\.[0-9]+)?)s", message, re.IGNORECASE)
+                wait_seconds = float(match.group(1)) + 1.0 if match else min(15.0 * rate_attempts, 60.0)
+                time.sleep(min(wait_seconds, 65.0))
+                continue
+            if is_invalid_json and json_attempts < 2:
+                json_attempts += 1
+                active_prompt = (
+                    prompt
+                    + "\n\nSTRICT JSON RETRY: The previous response was rejected as invalid JSON. "
+                    "Return one complete JSON object only. Every title, passage, question, option, "
+                    "and explanation must be a double-quoted JSON string. Keep all explanation "
+                    "text inside its quoted string value. Use numeric correct_index values only. "
+                    "Do not omit quotation marks, add comments, or use markdown."
+                )
+                time.sleep(1.0)
+                continue
+            raise
     if response is None:
         raise RuntimeError("Groq did not return an exam-generation response.")
     try:
         result = json.loads(response.choices[0].message.content or "")
     except (ValueError, TypeError, AttributeError) as exc:
-        raise ValueError("The exam content was not valid JSON. Please generate the exam again.") from exc
+        raise ValueError("The exam content was not valid JSON after retrying.") from exc
     if not isinstance(result, dict):
         raise ValueError("The exam generator returned an unexpected format.")
     return result
-
 
 def _validate_questions(items: Any, expected: int, label: str) -> list[dict]:
     if not isinstance(items, list) or len(items) != expected:
@@ -363,7 +395,7 @@ def render_full_exam_simulator(client: Any, user, settings, profile: dict) -> No
                     st.success("Your full-length exam has been generated and saved.")
                     st.rerun()
                 except Exception as exc:
-                    st.error(f"Exam generation failed: {type(exc).__name__}: {exc}")
+                    st.error(f"Exam generation failed: {_generation_error_message(exc)}")
         return
 
     exam_id = active["id"]
