@@ -77,3 +77,23 @@ def test_full_exam_sections_must_be_completed_in_order():
     assert can_open_section("writing", ["listening", "reading"])
     assert not can_open_section("speaking", ["listening", "reading"])
     assert can_open_section("speaking", ["listening", "reading", "writing"])
+
+
+
+def test_generation_errors_are_short_and_do_not_expose_provider_payloads():
+    from src.phase18 import _generation_error_message
+
+    class ProviderError(Exception):
+        status_code = 400
+
+    invalid_json = ProviderError(
+        "BadRequestError: json_validate_failed failed_generation: private generated payload"
+    )
+    message = _generation_error_message(invalid_json)
+    assert "invalid question format" in message
+    assert "private generated payload" not in message
+
+    class RateLimitError(Exception):
+        status_code = 429
+
+    assert "rate-limited" in _generation_error_message(RateLimitError("rate_limit_exceeded"))
