@@ -2,6 +2,7 @@
 import pytest
 
 from src.phase18 import (
+    _parse_json_object,
     _validate_questions,
     score_objective_section,
     build_exam_performance_report,
@@ -77,3 +78,30 @@ def test_full_exam_sections_must_be_completed_in_order():
     assert can_open_section("writing", ["listening", "reading"])
     assert not can_open_section("speaking", ["listening", "reading"])
     assert can_open_section("speaking", ["listening", "reading", "writing"])
+
+
+
+def test_repairs_unquoted_explanation_values_from_model_output():
+    malformed = '''{
+      "title": "Renewable energy storage",
+      "passage": "A short passage about energy.",
+      "questions": [{
+        "question": "What is the main idea?",
+        "options": ["A", "B", "C", "D"],
+        "correct_index": 1,
+        "explanation": The passage identifies energy storage as essential.
+      }]
+    }'''
+    repaired = _parse_json_object(malformed)
+    assert repaired["title"] == "Renewable energy storage"
+    assert repaired["questions"][0]["explanation"].startswith("The passage identifies")
+
+
+def test_json_parser_accepts_valid_json_without_repair():
+    valid = '{"title": "A valid title", "questions": []}'
+    assert _parse_json_object(valid) == {"title": "A valid title", "questions": []}
+
+
+def test_json_parser_rejects_non_object_json():
+    with pytest.raises(ValueError, match="unexpected format"):
+        _parse_json_object('["not", "an", "object"]')
