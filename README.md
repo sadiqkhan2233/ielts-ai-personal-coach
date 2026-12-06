@@ -15,6 +15,7 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 - Speaking: Parts 1–3 audio recording, Whisper transcription, transcript-based AI feedback and saved speaking sessions
 - Phase 16: speaking fluency indicators (word count, sentence count, filler/repeated-word counts and optional words-per-minute), transcript-derived pronunciation practice targets, and private recent-session history. Pronunciation is not phonetically assessed or assigned a score.
 - Phase 17: advanced Academic Writing improvement plans with focused rewrite exercises, model revisions, self-checklists, recurring feedback themes and saved Task 1/Task 2 progress history. Uses existing learner-owned writing submissions; no database migration or new API secret.
+- Phase 18: full-length IELTS Academic practice examination with 40 Listening questions across four parts, 40 Reading questions across three passages, both Writing tasks, Speaking Parts 1–3, persisted section timers and progress, answer explanations, and evidence-based performance trends. Uses existing learner-owned mock-test records; no database migration or new API secret.
 - Reading: original AI-generated Academic passages, eight comprehension questions, answer explanations, automatic scoring and saved attempts
 - Writing: Academic Task 1 reports and Task 2 essays, four-criterion formative feedback, word-count guidance, corrected excerpts, sample improvements and saved submissions
 - Uses the existing Supabase schema; no additional SQL migration is required
