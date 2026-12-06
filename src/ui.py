@@ -22,6 +22,7 @@ from src.phase13 import apply_schedule_progress, save_schedule_progress, task_ke
 from src.phase14 import get_error_review_items, schedule_error_review
 from src.phase15 import get_adaptive_recovery_plan
 from src.phase17 import generate_writing_improvement_plan, render_writing_improvement_tracker
+from src.phase19 import load_phase19_data, build_revision_plan, build_weekly_insights
 from src.speech import (
     transcribe_audio, generate_listening_quiz, review_speaking_transcript,
     generate_listening_exercise, synthesize_listening_audio,
@@ -1357,6 +1358,75 @@ def _render_adaptive_recovery(client, user, profile) -> None:
     st.caption(plan["disclaimer"])
 
 
+def _render_phase19_revision_center(client, user, profile) -> None:
+    """Display due revision prompts and a seven-day learner activity summary."""
+    st.divider()
+    st.header("🔔 Phase 19 — Personalised Revision & Study Insights")
+    st.caption("Your reminders are shown inside this dashboard using your saved practice records. No email or push notifications are sent.")
+    daily_goal = int(profile.get("daily_goal_minutes") or 60)
+    try:
+        data = load_phase19_data(client, str(user.id), daily_goal)
+        revision = build_revision_plan(
+            data["errors"], data["vocabulary"], data["recovery"],
+            [item for item in data["mocks"] if item.get("status") == "in_progress"],
+            daily_goal,
+        )
+        insights = build_weekly_insights(
+            data["scores"], data["activities"], data["writing"],
+            data["speaking"], data["mocks"],
+        )
+    except Exception as exc:
+        st.warning("Your revision reminders and weekly insights could not be loaded. Your other IELTS tools remain available.")
+        st.caption(f"Technical detail: {type(exc).__name__}")
+        return
+
+    reminder_cols = st.columns(3)
+    reminder_cols[0].metric("Mistakes due", revision["due_mistakes"])
+    reminder_cols[1].metric("Vocabulary due", revision["due_vocabulary"])
+    reminder_cols[2].metric("Unfinished mocks", revision["unfinished_mocks"])
+
+    st.markdown("### Today's revision plan")
+    st.caption(f"Suggested focus: {revision.get('focus_skill').title() if revision.get('focus_skill') else 'Build practice evidence'} · {revision['planned_minutes']} of {revision['daily_goal_minutes']} minutes")
+    for index, task in enumerate(revision["tasks"], start=1):
+        with st.container(border=True):
+            st.markdown(f"**{index}. {task['title']}** · {task['minutes']} min")
+            st.write(task["detail"])
+            if task.get("count", 0) > 1:
+                st.caption(f"{task['count']} items currently available")
+    if revision["reminders"]:
+        with st.expander(f"Your reminders ({len(revision['reminders'])})", expanded=True):
+            for item in revision["reminders"]:
+                priority = "⚠️" if item["priority"] == "High" else "•"
+                st.markdown(f"{priority} **{item['type']}: {item['title']}**")
+                st.caption(item["detail"])
+    else:
+        st.success("No overdue revision items were found. Keep your routine consistent.")
+
+    st.markdown("### Your last seven days")
+    metrics = st.columns(4)
+    metrics[0].metric("Recorded study minutes", insights["study_minutes"])
+    metrics[1].metric("Active study days", f"{insights['active_days']}/7")
+    metrics[2].metric("Writing submissions", insights["writing_submissions"])
+    metrics[3].metric("Speaking sessions", insights["speaking_sessions"])
+    if insights["score_attempt_change"] is not None:
+        st.caption(f"Objective practice attempts: {insights['score_attempts']} this week, compared with {insights['previous_week_score_attempts']} last week ({insights['score_attempt_change']:+}).")
+    else:
+        st.caption(f"Objective practice attempts recorded this week: {insights['score_attempts']}. A previous-week comparison will appear after another week of saved results.")
+    skill_rows = [
+        {
+            "Skill": skill.title(),
+            "Saved attempts": item["recorded_attempts"],
+            "Practice average": f"{item['practice_average']}%" if item["practice_average"] is not None else "Not enough comparable scores",
+        }
+        for skill, item in insights["skill_evidence"].items()
+    ]
+    st.dataframe(skill_rows, use_container_width=True, hide_index=True)
+    if insights["skills_needing_evidence"]:
+        st.info("Build more saved practice evidence for: " + ", ".join(x.title() for x in insights["skills_needing_evidence"]) + ".")
+    st.write(insights["insight"])
+    st.caption(revision["disclaimer"] + " " + insights["disclaimer"])
+
+
 def render_dashboard(client, user, settings) -> None:
     profile = fetch_profile(client, str(user.id)) or {}
     name = profile.get("display_name") or "Learner"
@@ -1394,6 +1464,7 @@ def render_dashboard(client, user, settings) -> None:
         st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
         st.caption("Your study plan is saved to your personal learning history.")
 
+    _render_phase19_revision_center(client, user, profile)
     _render_exam_date_planner(client, user, profile)
     _render_adaptive_recovery(client, user, profile)
     _render_error_review(client, user)
