@@ -30,7 +30,7 @@ from src.speech import (
 )
 
 
-def render_sidebar(user) -> None:
+def render_sidebar(user, client) -> None:
     with st.sidebar:
         st.markdown("## 🎓 IELTS Coach")
         st.caption("PERSONAL ACADEMIC PREPARATION")
@@ -48,6 +48,44 @@ def render_sidebar(user) -> None:
         st.markdown("🧪 Full IELTS Mock Test")
         st.divider()
         st.caption(f"Signed in as {getattr(user, 'email', '') or 'student'}")
+
+        with st.expander("🔐 Change login password"):
+            with st.form("change_password_form"):
+                current_password = st.text_input("Current password", type="password")
+                new_password = st.text_input("New password (at least 8 characters)", type="password")
+                confirm_password = st.text_input("Confirm new password", type="password")
+                change_submitted = st.form_submit_button("Update password", use_container_width=True)
+
+            if change_submitted:
+                if not current_password or not new_password or not confirm_password:
+                    st.error("Complete all three password fields.")
+                elif len(new_password) < 8:
+                    st.error("Your new password must contain at least 8 characters.")
+                elif new_password != confirm_password:
+                    st.error("The new password and confirmation do not match.")
+                elif current_password == new_password:
+                    st.error("Choose a new password different from your current password.")
+                else:
+                    try:
+                        email = getattr(user, "email", None)
+                        if not email:
+                            raise ValueError("The signed-in account email is unavailable.")
+                        # Re-authenticate before changing credentials. This also
+                        # establishes the current session on this rerun's client.
+                        login = client.auth.sign_in_with_password({
+                            "email": email,
+                            "password": current_password,
+                        })
+                        if not login.session:
+                            raise ValueError("Re-authentication did not return a session.")
+                        st.session_state.auth_session = login.session
+                        st.session_state.user = login.user
+                        client.postgrest.auth(login.session.access_token)
+                        client.auth.update_user({"password": new_password})
+                        st.success("Your login password has been updated successfully.")
+                    except Exception:
+                        st.error("Password update failed. Check your current password and try again. If it continues, use Supabase password recovery.")
+
         if st.button("Sign out", use_container_width=True):
             st.session_state.user = None
             st.session_state.auth_session = None
