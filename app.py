@@ -36,7 +36,7 @@ if st.session_state.user is None:
     render_auth(client, settings)
     st.stop()
 
-render_sidebar(st.session_state.user)
+render_sidebar(st.session_state.user, client)
 render_dashboard(client, st.session_state.user, settings)
 render_full_exam_simulator(client, st.session_state.user, settings, fetch_profile(client, str(st.session_state.user.id)) or {})
 render_speaking_fluency_coach(client, st.session_state.user, settings)
