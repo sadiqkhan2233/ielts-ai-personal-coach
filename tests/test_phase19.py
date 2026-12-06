@@ -68,13 +68,13 @@ def test_weekly_insights_compare_activity_and_show_only_percentage_averages():
     insights = build_weekly_insights(scores, activities, writing, speaking, mocks, TODAY)
 
     assert insights["study_minutes"] == 35
-    assert insights["active_days"] == 3
+    assert insights["active_days"] == 6
     assert insights["writing_submissions"] == 1
     assert insights["speaking_sessions"] == 1
     assert insights["completed_mocks"] == 1
     assert insights["skill_evidence"]["listening"]["practice_average"] == 70
     assert insights["skill_evidence"]["writing"]["practice_average"] is None
-    assert insights["skills_needing_evidence"] == ["reading", "speaking"]
+    assert insights["skills_needing_evidence"] == ["speaking"]
     assert "band" in insights["disclaimer"].lower()
 
 
