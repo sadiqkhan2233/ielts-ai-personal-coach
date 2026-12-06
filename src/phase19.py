@@ -246,10 +246,8 @@ def build_weekly_insights(
     }
 
 
-def load_phase19_data(client: Any, user_id: str) -> dict:
+def load_phase19_data(client: Any, user_id: str, daily_goal_minutes: int = 60) -> dict:
     """Fetch bounded records for the signed-in learner; Supabase RLS remains active."""
-    since = (datetime.now(timezone.utc) - timedelta(days=14)).isoformat()
-
     def rows(table: str, columns: str, order: str = "created_at", limit: int = 300):
         response = (client.table(table).select(columns).eq("user_id", user_id)
                     .order(order, desc=True).limit(limit).execute())
@@ -273,7 +271,7 @@ def load_phase19_data(client: Any, user_id: str) -> dict:
     recent_errors = [x for x in errors if _parse_date(x.get("created_at")) and
                      _parse_date(x.get("created_at")) >= date.today() - timedelta(days=45)]
     from src.phase15 import build_recovery_plan
-    recovery = build_recovery_plan(recent_scores, recent_errors, 60)
+    recovery = build_recovery_plan(recent_scores, recent_errors, daily_goal_minutes)
     return {
         "errors": errors, "vocabulary": vocabulary, "scores": scores,
         "activities": activities, "writing": writing, "speaking": speaking,
