@@ -8,4 +8,4 @@ gTTS>=2.5.4,<3.0.0
 crewai[openai]>=1.15.47,<1.16.0
 filelock>=4.2.4,<5.0.0
 # Keep the deployed runtime on Python 3.12; CrewAI supports Python 3.10–3.13.
-json-repair>=0.44,<1.0\n
+json-repair>=0.44,<1.0
