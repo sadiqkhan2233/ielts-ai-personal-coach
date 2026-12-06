@@ -16,6 +16,8 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 - Phase 16: speaking fluency indicators (word count, sentence count, filler/repeated-word counts and optional words-per-minute), transcript-derived pronunciation practice targets, and private recent-session history. Pronunciation is not phonetically assessed or assigned a score.
 - Phase 17: advanced Academic Writing improvement plans with focused rewrite exercises, model revisions, self-checklists, recurring feedback themes and saved Task 1/Task 2 progress history. Uses existing learner-owned writing submissions; no database migration or new API secret.
 - Phase 18: full-length IELTS Academic practice examination with 40 Listening questions across four parts, 40 Reading questions across three passages, both Writing tasks, Speaking Parts 1–3, persisted section timers and progress, answer explanations, and evidence-based performance trends. Uses existing learner-owned mock-test records; no database migration or new API secret.
+- Phase 19: personalised revision queue from due mistakes, academic vocabulary and unfinished mock exams; in-app reminders; seven-day study minutes, active days, Writing/Speaking activity and four-skill practice evidence. Uses existing learner-owned Supabase records; no migration or new API secret.
+- Phase 20: final deployment-readiness panel checks required configuration, learner profile and Python runtime without displaying credentials; optional CrewAI status, regression tests and complete roadmap/deployment guidance.
 - Reading: original AI-generated Academic passages, eight comprehension questions, answer explanations, automatic scoring and saved attempts
 - Writing: Academic Task 1 reports and Task 2 essays, four-criterion formative feedback, word-count guidance, corrected excerpts, sample improvements and saved submissions
 - Uses the existing Supabase schema; no additional SQL migration is required
@@ -32,6 +34,7 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 - Phase 7 uses existing Supabase tables and row-level security; no new SQL migration or API secret is required
 - Phase 8: credential-redacted settings, bounded AI inputs, prompt-injection-aware tutor instructions and audio MIME validation
 - Automated quality checks: Python compilation, offline tests, Bandit static analysis, pip-audit dependency checks, Gitleaks secret scanning and CodeQL analysis
+- Phase 20 readiness panel reports configuration state only; it never reveals secret values or claims to certify external uptime/security.
 - Dependabot weekly updates for Python dependencies and GitHub Actions
 - Security reporting and credential-handling guidance in SECURITY.md
 
@@ -54,6 +57,16 @@ A personal IELTS Academic preparation platform designed around a 60-minute daily
 │   ├── academic.py
 │   ├── agents.py
 │   ├── phase7.py
+│   ├── phase10.py
+│   ├── phase12.py
+│   ├── phase13.py
+│   ├── phase14.py
+│   ├── phase15.py
+│   ├── phase16.py
+│   ├── phase17.py
+│   ├── phase18.py
+│   ├── phase19.py
+│   ├── phase20.py
 │   └── ui.py
 ├── supabase/migrations/001_initial_schema.sql
 ├── tests/test_config.py
@@ -119,5 +132,10 @@ Keep all real credentials in Streamlit secrets only. Never commit API keys to Gi
 13. **Practice progress tracking:** mark scheduled skill activities complete and track completed tasks, minutes and schedule percentage — implemented in Phase 13.
 14. **Mistake review and mastery:** revisit saved language errors and schedule spaced revision based on confidence — implemented in Phase 14.
 15. **Adaptive learning and weak-skill recovery:** analyse recent practice evidence and recurring mistakes, then recommend a daily four-skill time split and focused tasks — implemented in this phase.
+16. **Speaking fluency and pronunciation practice:** transcript-based fluency indicators and personalised pronunciation practice targets — implemented in Phase 16. Targets are suggestions, not phonetic detection.
+17. **Advanced Academic Writing improvement:** targeted rewrite exercises, model revisions, self-checklists and progress history — implemented in Phase 17.
+18. **Full IELTS Academic exam simulator:** four full sections, saved progress, section timers and evidence-based reports — implemented in Phase 18.
+19. **Personalised revision and study insights:** due mistake and vocabulary reminders, unfinished mock prompts and seven-day learning summaries — implemented in Phase 19.
+20. **Final QA and production readiness:** safe configuration checks, runtime guidance, regression tests and updated deployment documentation — implemented in Phase 20.
 
 AI feedback is unofficial practice guidance. The app does not issue official IELTS scores.

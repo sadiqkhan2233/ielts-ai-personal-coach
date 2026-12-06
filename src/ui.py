@@ -23,6 +23,7 @@ from src.phase14 import get_error_review_items, schedule_error_review
 from src.phase15 import get_adaptive_recovery_plan
 from src.phase17 import generate_writing_improvement_plan, render_writing_improvement_tracker
 from src.phase19 import load_phase19_data, build_revision_plan, build_weekly_insights
+from src.phase20 import build_readiness_report
 from src.speech import (
     transcribe_audio, generate_listening_quiz, review_speaking_transcript,
     generate_listening_exercise, synthesize_listening_audio,
@@ -1427,6 +1428,31 @@ def _render_phase19_revision_center(client, user, profile) -> None:
     st.caption(revision["disclaimer"] + " " + insights["disclaimer"])
 
 
+def _render_phase20_readiness_panel(settings, profile) -> None:
+    """Show deployment configuration checks without revealing secret values."""
+    with st.expander("🛡️ Final app readiness & security checklist", expanded=False):
+        try:
+            crew_status = crewai_runtime_status()
+            report = build_readiness_report(
+                settings, profile, crew_status.get("python_version", "unknown"),
+                bool(crew_status.get("available")),
+            )
+        except Exception:
+            st.warning("The readiness report could not be created. Your existing IELTS practice tools remain available.")
+            return
+
+        if report["required_ready"]:
+            st.success(report["status"])
+        else:
+            st.warning(report["status"])
+        for item in report["checks"]:
+            icon = "✅" if item["status"] == "Ready" else ("ℹ️" if item["status"] == "Optional" else "⚠️")
+            st.markdown(f"{icon} **{item['name']} — {item['status']}**")
+            st.caption(item["detail"])
+        st.caption(report["security_note"])
+        st.caption(report["scope_note"])
+
+
 def render_dashboard(client, user, settings) -> None:
     profile = fetch_profile(client, str(user.id)) or {}
     name = profile.get("display_name") or "Learner"
@@ -1506,3 +1532,4 @@ def render_dashboard(client, user, settings) -> None:
                 st.error("Groq connection test failed. Check the API key, model access, and Streamlit logs.")
                 st.caption(f"Technical detail: {type(exc).__name__}: {exc}")
     st.caption("AI feedback is for practice and is not an official IELTS score.")
+    _render_phase20_readiness_panel(settings, profile)
