@@ -66,7 +66,7 @@ def _json_completion(api_key: str, model: str, system: str, prompt: str,
             )
             if not is_rate_limit or attempt == 3:
                 raise
-            match = re.search(r"try again in ([0-9]+(?:\\.[0-9]+)?)s", message, re.IGNORECASE)
+            match = re.search(r"try again in ([0-9]+(?:\.[0-9]+)?)s", message, re.IGNORECASE)
             wait_seconds = float(match.group(1)) + 1.0 if match else min(15.0 * (attempt + 1), 60.0)
             time.sleep(min(wait_seconds, 65.0))
     if response is None:
