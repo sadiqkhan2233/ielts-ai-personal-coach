@@ -11,9 +11,31 @@ def _now():
     return datetime.now(timezone.utc)
 
 
+def _parse_json_object(content: str) -> dict:
+    """Parse model JSON strictly first, then repair common formatting mistakes."""
+    import json
+    from json_repair import loads as repair_json_loads
+
+    raw = (content or "").strip()
+    if not raw:
+        raise ValueError("The exam generator returned an empty response.")
+    try:
+        result = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        try:
+            result = repair_json_loads(raw)
+        except Exception as exc:
+            raise ValueError(
+                "The exam generator returned malformed JSON that could not be repaired. "
+                "Please generate the exam again."
+            ) from exc
+    if not isinstance(result, dict):
+        raise ValueError("The exam generator returned an unexpected format.")
+    return result
+
+
 def _json_completion(api_key: str, model: str, system: str, prompt: str,
                      max_tokens: int = 5000) -> dict:
-    import json
     from groq import Groq
     if not api_key:
         raise ValueError("GROQ_API_KEY is not configured.")
@@ -29,7 +51,8 @@ def _json_completion(api_key: str, model: str, system: str, prompt: str,
                 model=model,
                 messages=[{"role": "system", "content": system},
                           {"role": "user", "content": prompt}],
-                response_format={"type": "json_object"},
+                # Do not ask the provider to reject malformed JSON before the
+                # application can repair it; validate the repaired object below.
                 max_completion_tokens=max_tokens,
                 reasoning_effort="low",
             )
@@ -49,12 +72,11 @@ def _json_completion(api_key: str, model: str, system: str, prompt: str,
     if response is None:
         raise RuntimeError("Groq did not return an exam-generation response.")
     try:
-        result = json.loads(response.choices[0].message.content or "")
+        return _parse_json_object(response.choices[0].message.content or "")
     except (ValueError, TypeError, AttributeError) as exc:
-        raise ValueError("The exam content was not valid JSON. Please generate the exam again.") from exc
-    if not isinstance(result, dict):
-        raise ValueError("The exam generator returned an unexpected format.")
-    return result
+        raise ValueError(
+            "The exam generator returned invalid content. Please generate the exam again."
+        ) from exc
 
 
 def _validate_questions(items: Any, expected: int, label: str) -> list[dict]:
@@ -88,10 +110,10 @@ def _generate_listening_part(api_key: str, model: str, part: int) -> dict:
     ][part - 1]
     result = _json_completion(
         api_key, model,
-        "Write original IELTS Academic listening practice. Never reproduce official or copyrighted test content. Questions must be answerable only from the spoken script. Return valid JSON.",
+        "Write original IELTS Academic listening practice. Never reproduce official or copyrighted test content. Questions must be answerable only from the spoken script. Return one syntactically valid JSON object only. Use double quotes around every key and every string value; escape any quotation marks inside strings. Never leave string values unquoted.",
         f"""Create Listening Part {part} for an original full-length practice test.
 Context: {context}. Write a natural spoken script of 350-450 words with realistic speaker turns or lecture delivery, useful names/numbers/details and clear progression. Generate exactly 10 four-option multiple-choice questions covering main idea, details, purpose and inference. Distractors must be plausible but unambiguously wrong.
-Return JSON with title, script and questions. Each question: question, options (4 distinct strings), correct_index (0-3), explanation. No answer key in the script. Do not add any content outside JSON.""",
+Return a syntactically valid JSON object with title, script and questions. Each question: question, options (4 distinct strings), correct_index (0-3), explanation. Every key and every string value must use double quotes. No answer key in the script. Do not add any content outside JSON.""",
         3600,
     )
     script = str(result.get("script") or "").strip()
@@ -109,9 +131,9 @@ def _generate_reading_passage(api_key: str, model: str, passage_no: int, count: 
     ]
     result = _json_completion(
         api_key, model,
-        "You are an IELTS Academic Reading test writer. Create entirely original passage and questions. Never reproduce official IELTS or copyrighted passages. Questions and answer key must be grounded in the passage. Return valid JSON.",
+        "You are an IELTS Academic Reading test writer. Create entirely original passage and questions. Never reproduce official IELTS or copyrighted passages. Questions and answer key must be grounded in the passage. Return one syntactically valid JSON object only. Use double quotes around every key and every string value; escape any quotation marks inside strings. Never leave string values unquoted.",
         f"""Create Academic Reading passage {passage_no} of an original full-length IELTS practice test.
-Topic: {topics[passage_no - 1]}. Write an informative academic passage of 500-650 words with a title and coherent paragraphs. Create exactly {count} four-option multiple-choice questions. Questions should test main ideas, factual detail, inference, writer purpose and vocabulary in context. Each correct answer must be directly supported by the passage. Return JSON: title, passage, questions; each question has question, options (4 distinct options), correct_index (0-3), explanation. No answer text outside JSON.""",
+Topic: {topics[passage_no - 1]}. Write an informative academic passage of 500-650 words with a title and coherent paragraphs. Create exactly {count} four-option multiple-choice questions. Questions should test main ideas, factual detail, inference, writer purpose and vocabulary in context. Each correct answer must be directly supported by the passage. Return a syntactically valid JSON object: title, passage, questions; each question has question, options (4 distinct options), correct_index (0-3), explanation. Every key and every string value must use double quotes. No answer text outside JSON.""",
         4600,
     )
     passage = str(result.get("passage") or "").strip()
