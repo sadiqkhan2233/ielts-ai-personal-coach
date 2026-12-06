@@ -17,14 +17,37 @@ def _json_completion(api_key: str, model: str, system: str, prompt: str,
     from groq import Groq
     if not api_key:
         raise ValueError("GROQ_API_KEY is not configured.")
-    response = Groq(api_key=api_key, timeout=120.0, max_retries=1).chat.completions.create(
-        model=model,
-        messages=[{"role": "system", "content": system},
-                  {"role": "user", "content": prompt}],
-        response_format={"type": "json_object"},
-        max_completion_tokens=max_tokens,
-        reasoning_effort="low",
-    )
+    import re
+    import time
+
+    # Respect Groq's retry window when the seven exam-generation requests
+    # temporarily exceed the account's on-demand tokens-per-minute limit.
+    response = None
+    for attempt in range(4):
+        try:
+            response = Groq(api_key=api_key, timeout=120.0, max_retries=0).chat.completions.create(
+                model=model,
+                messages=[{"role": "system", "content": system},
+                          {"role": "user", "content": prompt}],
+                response_format={"type": "json_object"},
+                max_completion_tokens=max_tokens,
+                reasoning_effort="low",
+            )
+            break
+        except Exception as exc:
+            message = str(exc)
+            is_rate_limit = (
+                getattr(exc, "status_code", None) == 429
+                or "rate_limit_exceeded" in message
+                or "RateLimitError" in type(exc).__name__
+            )
+            if not is_rate_limit or attempt == 3:
+                raise
+            match = re.search(r"try again in ([0-9]+(?:\\.[0-9]+)?)s", message, re.IGNORECASE)
+            wait_seconds = float(match.group(1)) + 1.0 if match else min(15.0 * (attempt + 1), 60.0)
+            time.sleep(min(wait_seconds, 65.0))
+    if response is None:
+        raise RuntimeError("Groq did not return an exam-generation response.")
     try:
         result = json.loads(response.choices[0].message.content or "")
     except (ValueError, TypeError, AttributeError) as exc:
@@ -69,7 +92,7 @@ def _generate_listening_part(api_key: str, model: str, part: int) -> dict:
         f"""Create Listening Part {part} for an original full-length practice test.
 Context: {context}. Write a natural spoken script of 350-450 words with realistic speaker turns or lecture delivery, useful names/numbers/details and clear progression. Generate exactly 10 four-option multiple-choice questions covering main idea, details, purpose and inference. Distractors must be plausible but unambiguously wrong.
 Return JSON with title, script and questions. Each question: question, options (4 distinct strings), correct_index (0-3), explanation. No answer key in the script. Do not add any content outside JSON.""",
-        5200,
+        3600,
     )
     script = str(result.get("script") or "").strip()
     if len(script.split()) < 250:
@@ -89,7 +112,7 @@ def _generate_reading_passage(api_key: str, model: str, passage_no: int, count: 
         "You are an IELTS Academic Reading test writer. Create entirely original passage and questions. Never reproduce official IELTS or copyrighted passages. Questions and answer key must be grounded in the passage. Return valid JSON.",
         f"""Create Academic Reading passage {passage_no} of an original full-length IELTS practice test.
 Topic: {topics[passage_no - 1]}. Write an informative academic passage of 500-650 words with a title and coherent paragraphs. Create exactly {count} four-option multiple-choice questions. Questions should test main ideas, factual detail, inference, writer purpose and vocabulary in context. Each correct answer must be directly supported by the passage. Return JSON: title, passage, questions; each question has question, options (4 distinct options), correct_index (0-3), explanation. No answer text outside JSON.""",
-        6500,
+        4600,
     )
     passage = str(result.get("passage") or "").strip()
     if len(passage.split()) < 350:
